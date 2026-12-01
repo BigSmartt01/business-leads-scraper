@@ -61,3 +61,24 @@ Innovates, StartupMapHub, TechNaija.
 - `record_key` is name plus first contact, so an email change creates a new
   row.
 - `appendOrUpdate` does one lookup per row; fine now, slow at thousands.
+
+
+## 2026-12-01 session: 50-lead push
+
+Reached 48 review-ready drafts in `outreach_queue`.
+
+What made volume possible: LCCI paginates at 15 members per page and runs
+past page 30. Seeding pages 2 to 13 lifted the batch from 25 contacts to
+roughly 200 without a new parser. The `table` strategy was picking cell 0 as
+the name, which is the member id in those rows, so 8 of 15 early rows had no
+usable company name. Fixing that (plus cutting address tails) recovered them.
+
+Where the next hour of work should go, in order:
+
+1. Re-crawl ELAN with extractor v2 and archive the pre-fix rows, so the two
+   dropped address-tail names stop coming back.
+2. Add a real second source. One directory is a single point of failure, and
+   LCCI duplicates across pages are only stopped by `record_key`.
+3. Wire `demo_library` into the draft renderer once the video lands. Drafts
+   currently ask to send the demo without a link.
+4. Only then think about automated sending. Nothing in this phase sends.

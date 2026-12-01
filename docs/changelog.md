@@ -144,3 +144,29 @@ workflows added. No schedule, no sending, no AI call anywhere in the chain.
 - Drive: `04_Video_and_Audio/Automation Demos/` created for demo video
   files, named `<project-slug>_<yyyymmdd>_<n>s.mp4`, indexed by the
   `demo_library` tab.
+
+### Verified this session (executions)
+
+| Exec | Workflow | Result |
+|---|---|---|
+| 255 | Sheet Setup | sources appended (12 rows), config write failed on quote escaping |
+| 257 | Sheet Setup | config, demo header, queue header written |
+| 260 | Scraper | 3 LCCI pages bounded test, 45 contacts, member-id names fixed |
+| 261 to 262 | Sheet Setup then Scraper | header extended to `AA`, full batch over 14 sources in 2m12s |
+| 263 to 266 | Scoring and Drafts | drafts written, then rewritten as copy v2 and v2.1 |
+
+Final state of `outreach_queue`: 48 drafts, `outreach_status=draft_ready`.
+Each has a title-cased company, a real category line, one of two pain
+sentences, one of three observation frames, and the demo ask. Two ELAN rows
+carried address tails and were removed; they re-enter only if scoring runs
+again before ELAN is re-crawled with extractor v2 names.
+
+### Known gaps
+
+- `setNodeParameter` on a Code node's `jsCode` silently does not apply.
+  Use `updateNodeParameters` with the full `jsCode` instead. Hit twice.
+- Drive has no demo video yet, so drafts ask "Want me to send the 90 second
+  demo?" with no link. `demo_library` is ready for the URL.
+- 48 drafts, not 50. The two dropped rows were address-tail duplicates.
+- Sending 48 cold emails in one day from a fresh mailbox will land in spam.
+  Warm the sending domain and cap at 10 to 15 per day.
