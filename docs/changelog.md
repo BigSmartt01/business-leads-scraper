@@ -170,3 +170,10 @@ again before ELAN is re-crawled with extractor v2 names.
 - 48 drafts, not 50. The two dropped rows were address-tail duplicates.
 - Sending 48 cold emails in one day from a fresh mailbox will land in spam.
   Warm the sending domain and cap at 10 to 15 per day.
+
+### Overnight additions
+
+- Seeded LCCI pages 14 to 30 (17 rows) after pages 2 to 13 proved reliable, so the batch now covers 31 active sources.
+- Config bumped: `w4_draft_cap_per_run=60`, `w2_batch_cap=400`, `template_version=v2.1`. Added `demo_url` and `twenty_base_url` keys.
+- New workflow `Smart Automations Twenty Sync` (`tpYqbhWtE1alzFcQ`), 6 nodes, inactive, placeholder only. Creates a Twenty company then person for approved queue rows, capped at 10 per run, guarded by `config.twenty_base_url` and the kill switch.
+- Added `docs/handoff_morning.md`, `docs/crm_twenty_integration.md`, `docs/live_state.md`.

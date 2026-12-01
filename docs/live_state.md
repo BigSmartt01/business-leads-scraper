@@ -45,6 +45,13 @@ Trigger `Start Setup` > `Append Source Rows` (disabled after seeding) > `Write C
 ID `pOZL8OwnGnNZSlWl`. 7 nodes. Inactive.
 `Start Scoring` > `Read Config` > `Read Contacts` > `Score Contacts` > `Write Scores`, and `Score Contacts` > `Build Drafts` > `Write Drafts To Queue`.
 
+
+### 4. Smart Automations Twenty Sync
+
+ID `tpYqbhWtE1alzFcQ`. 6 nodes. Inactive. Placeholder only, never run.
+`Start Twenty Sync` > `Read Config` > `Read Queue` > `Pick Approved` > `Create Company` > `Create Person`.
+Reads `config.twenty_base_url` and the quality queue; processes at most 10 rows with `outreach_status=approved`. Needs a `Twenty API` Header Auth credential (Authorization: Bearer <token>) before it can run. It halts with a reason if the base URL is empty, the kill switch is on, or nothing is approved. Node bodies are unverified against the live Twenty version.
+
 ## Sheet `Crawl4AI Business Contacts`
 
 ID `1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E`.
