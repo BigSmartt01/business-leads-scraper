@@ -22,26 +22,18 @@ self-hosted Crawl4AI fetches pages, a Code node extracts contacts with regex
 
 ## Live system
 
-- n8n MCP: `n8n-contabo`
-- Workflow name: **Smart Automations Business Contact Scraper** (resolve by
-  name; currently `NuDkkcjDEZjcYDW7`)
-- Status: inactive unless Ayodele publishes it
-- n8n settings: `executionOrder: v1`
-- 8 nodes, one group (`Crawl, Extract & Store Contacts`). See
-  [workflow architecture](docs/workflow_architecture.md) and
-  [node groups](docs/node_groups.md).
+Four workflows on one Contabo instance, all inactive until Ayodele publishes:
 
-The live canvas is the runtime source of truth.
-`workflows/Smart Automations Business Contact Scraper.json` is a snapshot for
-review and session continuity. Do not re-import it over live without review.
-Re-import drops credentials and can strip groups.
+| Workflow | ID | Nodes | Purpose |
+|---|---|---|---|
+| Smart Automations Business Contact Scraper | `NuDkkcjDEZjcYDW7` | 13 | deterministic crawl and extraction, no AI |
+| Smart Automations Sheet Setup | `I7m34OLoZ9fSSnTY` | 6 | one-off seeding and header writes |
+| Smart Automations Lead Scoring and Drafts | `pOZL8OwnGnNZSlWl` | 7 | fit scoring plus plain-text drafts into `outreach_queue` |
+| Smart Automations Twenty Sync | `tpYqbhWtE1alzFcQ` | 6 | placeholder CRM sync for approved rows |
 
-Supporting live assets on the same instance:
+Sheet `Crawl4AI Business Contacts`, tabs `sources`, `business_contacts`, `run_log`, `config`, `demo_library`, `outreach_queue`. Read `docs/live_state.md` before editing; the canvas is the source of truth and the JSON in `workflows/` is a review snapshot only.
 
-- Credential `Crawl4AI Local` (header auth)
-- Credential `Google Sheets account`
-- Sheet `Crawl4AI Business Contacts` with tabs `sources` and
-  `business_contacts`
+Start here in the morning: `docs/handoff_morning.md`. CRM plan: `docs/crm_twenty_integration.md`. Copy rules: `docs/email_outreach_templates.md`. Design: `docs/phase2_architecture.md`.
 
 ## Project files
 
