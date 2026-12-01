@@ -6,7 +6,7 @@ Everything below was done overnight. Nothing is activated, nothing sends. The li
 
 48 review-ready cold emails in the `outreach_queue` tab of `Crawl4AI Business Contacts`, each with company, email, phone, fit score and a written draft. Open the tab, read a few, set `outreach_status` to `approved` or `rejected` in the row itself.
 
-If the crawl that was running overnight finished, the count is higher and you can rebuild the queue up to the cap in `config.w4_draft_cap_per_run`.
+I seeded LCCI pages 14 to 30 to go past 48, but that crawl was still running when I stopped working, and pages past 13 came back at roughly 4 minutes each instead of 9 seconds. A scoring run was queued behind it. So in the morning: check whether execution 268 finished, then run `Smart Automations Lead Scoring and Drafts` once. The cap is now 60, so the queue will fill to 60 from the larger pool without any other change.
 
 ## Three decisions only you can make
 
@@ -38,6 +38,7 @@ Kill switch: set `config.kill_switch` to `stop_all`. Scoring then writes a singl
 - Two ELAN rows had address tails and were dropped from the queue. Re-crawl ELAN before the next scoring run and archive the pre-fix rows.
 - Only one directory carries the volume. If LCCI changes its markup, the batch falls to ELAN's 10.
 - `name_quality` is `clean` for almost everything, because the extractor now cleans names. Treat it as a filter, not a proof.
+- Crawl speed collapsed on LCCI pages past 13: about 4 minutes per page against 9 seconds for the first batch. Suspect Crawl4AI concurrency or a per-request timeout, not the parser. Investigate before seeding more pages.
 
 ## What the repo records
 

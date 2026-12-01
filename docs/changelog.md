@@ -177,3 +177,11 @@ again before ELAN is re-crawled with extractor v2 names.
 - Config bumped: `w4_draft_cap_per_run=60`, `w2_batch_cap=400`, `template_version=v2.1`. Added `demo_url` and `twenty_base_url` keys.
 - New workflow `Smart Automations Twenty Sync` (`tpYqbhWtE1alzFcQ`), 6 nodes, inactive, placeholder only. Creates a Twenty company then person for approved queue rows, capped at 10 per run, guarded by `config.twenty_base_url` and the kill switch.
 - Added `docs/handoff_morning.md`, `docs/crm_twenty_integration.md`, `docs/live_state.md`.
+
+### End of session
+
+- `outreach_queue` holds 48 drafts. Scoring execution 271 was queued behind
+  crawl 268 and left to finish; cap is 60 so a morning re-run fills the queue
+  from the wider contact pool.
+- Crawl throughput on LCCI pages past 13 fell to roughly 4 minutes per page.
+  Recorded as an open issue; not caused by the extractor.
