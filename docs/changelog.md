@@ -81,3 +81,15 @@ No activation, no schedule.
   writes a second row.
 - `appendOrUpdate` does one lookup per row; fine at LCCI scale, slow at
   thousands of rows.
+
+## 2026-12-01 — Phase 2 architecture and outreach templates (docs only)
+
+- Added `docs/phase2_architecture.md`: verdict on the five stage proposal,
+  workflow map for W1 to W4, Sheets data model with `outreach_queue` and
+  `config` tabs, deterministic fit rubric, enrichment limits, sending setup,
+  gates, and a build order with acceptance tests. No live change.
+- Added `docs/email_outreach_templates.md`: first touch, one follow-up,
+  reply close-outs, subject lines, merge contract against `outreach_queue`,
+  renderer rules, compliance, and the pre-send checklist.
+- Both are design artefacts. Workflow remains 13 nodes, inactive, with no
+  send node and no AI node.
