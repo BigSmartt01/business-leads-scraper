@@ -1,1 +1,63 @@
-Read and strictly follow @AGENTS.md. Use the smart_automations skill for architecture, copy, marketing, and Drive governance.
+# Claude working log
+
+Durable record of live changes and their evidence. Architecture lives in
+`docs/workflow_architecture.md`; the change narrative lives in
+`docs/changelog.md`. This file answers "what was proven, on which run".
+
+## Rules in force
+
+- Live canvas is the runtime source of truth. Snapshot live into the repo;
+  never re-import repo JSON over live unless Ayodele explicitly asks.
+- `Extract Contacts` stays deterministic. No LLM in the scrape path.
+- Public sources only. No logins, paywalls, private data, auto-contact.
+- Bounded tests: one source first, then a small full run. Never poll a slow
+  execution; report the execution ID and hand it to Ayodele.
+- No activation, no schedule, no publish without explicit approval.
+- `sources` tab is protected: tests append only their own rows and never wipe
+  tabs.
+
+## 2026-12-01 session
+
+### Live changes
+
+Workflow `NuDkkcjDEZjcYDW7`, currently 13 nodes:
+
+`Start Scraper` to `Scrape Config` to `Read Sources Sheet` to
+`Filter Active Sources`, which fans to `Append Run Started` (side branch) and
+`Has Valid Sources?`; true to `Loop Over Sources`, false to `Append Run Log`.
+Loop body: `Crawl Target Page` to `Normalize Markdown` to `Extract Contacts`
+to `Is Contact Row`; true to `Upsert Contact`, false to `Append Run Log`;
+both return to the loop.
+
+`Scrape Config` fields: `crawl4aiUrl`, `sheetDocumentId`, `sourcesTabName`,
+`contactsTabName`, `run_id`, `run_started_at`, `limit_sources`,
+`source_filter`.
+
+### Evidence
+
+| Execution | Scope | Result |
+|---|---|---|
+| 228 | older baseline, ConnectNigeria | `ok_empty`, 0 contacts (source has no server-rendered contacts) |
+| 236 | BusinessList | guard and logging correct, all crawls failed: `Scrape Config` rewrite had dropped `crawl4aiUrl` |
+| 237 | BusinessList | `crawl_failed: Blocked by anti-bot protection: Cloudflare JS challenge` |
+| 238 | LCCI only (`source_filter`) | success in 16s, `ok_contacts`, 15 rows with emails and phones in `business_contacts` |
+| 239 | ELAN, LCCI, 9ja | success in 31s, per-source attribution correct (3 summary rows, correct URL and status each); LCCI re-ran and updated 15 rows in place instead of duplicating; ELAN `ok_empty`; 9ja produced 2 junk rows |
+| 240 | ELAN only | success in 10s, `ok_contacts`, 10 vendors with emails and phones after `Normalize Markdown` stripped bold list markers |
+
+`business_contacts` gained `record_key` (column T); `Upsert Contact` matches
+on it, which is what kept execution 239 from duplicating the 15 LCCI rows.
+
+### Source registry state (2026-12-01)
+
+Active: LCCI (`table`), ELAN (`numbered`). Inactive with reasons in `notes`:
+ConnectNigeria, BusinessList Nigeria (Cloudflare), NGContacts,
+9jaDirectory (low-quality cards), Nigeria Yellow Pages (403), Lagos
+Innovates, StartupMapHub, TechNaija.
+
+### Known gaps
+
+- LCCI leaves the business-name cell empty for some members, so 8 rows carry
+  a member ID (`LCCI/2019/00002`) as the name.
+- `record_key` is name plus first contact, so an email change creates a new
+  row.
+- `appendOrUpdate` does one lookup per row; fine now, slow at thousands.

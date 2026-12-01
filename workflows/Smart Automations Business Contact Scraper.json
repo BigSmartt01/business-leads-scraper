@@ -1,1 +1,819 @@
-{"active":false,"connections":{"Append Extracted Contacts":{"main":[[{"index":0,"node":"Loop Over Sources","type":"main"}]]},"Crawl Target Page":{"main":[[{"index":0,"node":"Extract Contacts","type":"main"}]]},"Extract Contacts":{"main":[[{"index":0,"node":"Append Extracted Contacts","type":"main"}]]},"Filter Active Sources":{"main":[[{"index":0,"node":"Loop Over Sources","type":"main"}]]},"Loop Over Sources":{"main":[null,[{"index":0,"node":"Crawl Target Page","type":"main"}]]},"Read Sources Sheet":{"main":[[{"index":0,"node":"Filter Active Sources","type":"main"}]]},"Scrape Config":{"main":[[{"index":0,"node":"Read Sources Sheet","type":"main"}]]},"Start Scraper":{"main":[[{"index":0,"node":"Scrape Config","type":"main"}]]}},"description":"Scrapes public business directory pages via self-hosted Crawl4AI and extracts emails, phone numbers, websites, and social links into Google Sheets.","meta":{"aiBuilderAssisted":true,"builderVariant":"mcp"},"name":"Smart Automations Business Contact Scraper","nodeGroups":[{"description":"Crawls each source via Crawl4AI, strips noise, classifies entities/sectors, and appends to business_contacts.","id":"4107b70f-ec0d-4d0a-aec4-b30c9a7f3f5","name":"Crawl, Extract & Store Contacts","nodeNames":["Crawl Target Page","Extract Contacts","Append Extracted Contacts"]}],"nodes":[{"id":"bbfeca33-e0b4-40b1-9701-ff5f7d239eb3","name":"Start Scraper","parameters":{},"position":[208,176],"type":"n8n-nodes-base.manualTrigger","typeVersion":1},{"id":"14e7c120-f865-429f-82ad-43ff15c2742b","name":"Scrape Config","parameters":{"assignments":{"assignments":[{"id":"crawl4ai-url","name":"crawl4aiUrl","type":"string","value":"http://crawl4ai:11235/crawl"},{"id":"sheet-doc-id","name":"sheetDocumentId","type":"string","value":"1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E"},{"id":"sources-tab-name","name":"sourcesTabName","type":"string","value":"sources"},{"id":"contacts-tab-name","name":"contactsTabName","type":"string","value":"business_contacts"}]},"options":{}},"position":[432,176],"type":"n8n-nodes-base.set","typeVersion":3.4},{"credentials":{"googleSheetsOAuth2Api":{"name":"Google Sheets account"}},"id":"982d13be-f480-4f0b-a757-7b3acce4278e","name":"Read Sources Sheet","parameters":{"documentId":{"__rl":true,"cachedResultName":"Crawl4AI Business Contacts","mode":"id","value":"1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E"},"options":{},"sheetName":{"__rl":true,"cachedResultName":"sources","mode":"name","value":"sources"}},"position":[656,176],"type":"n8n-nodes-base.googleSheets","typeVersion":4.7},{"id":"05e74b00-7792-453a-b6b6-c4cf60bc43ad","name":"Filter Active Sources","parameters":{"jsCode":"const rows = $input.all();\nconst valid = [];\nfor (const row of rows) {\n  const j = row.json || {};\n  const url = String(j.url || '').trim();\n  const activeRaw = String(j.active ?? '').trim().toLowerCase();\n  const isActive = j.active === true || activeRaw === 'true' || activeRaw === '1' || activeRaw === 'yes';\n  if (!isActive || !/^https?:\\/\\//i.test(url)) continue;\n  valid.push({\n    json: {\n      source_name: String(j.source_name || '').trim() || url,\n      directory_category: String(j.category || '').trim() || 'General Directory',\n      url,\n      notes: String(j.notes || '').trim()\n    }\n  });\n}\nreturn valid;"},"position":[880,176],"type":"n8n-nodes-base.code","typeVersion":2},{"id":"6b515ff5-dd19-4cf1-8082-9183e7246dc2","name":"Loop Over Sources","parameters":{"options":{}},"position":[1104,176],"type":"n8n-nodes-base.splitInBatches","typeVersion":3},{"credentials":{"httpHeaderAuth":{"name":"Crawl4AI Local"}},"id":"06d252c3-bf9d-437a-ac71-ddcc4eb74a97","maxTries":3,"name":"Crawl Target Page","onError":"continueRegularOutput","parameters":{"authentication":"genericCredentialType","genericAuthType":"httpHeaderAuth","jsonBody":"={{ { \"urls\": [$json.url], \"word_count_threshold\": 15, \"exclude_external_links\": false, \"remove_overlay_elements\": true } }}","method":"POST","options":{"timeout":90000},"sendBody":true,"specifyBody":"json","url":"={{ $('Scrape Config').first().json.crawl4aiUrl }}"},"position":[1392,304],"retryOnFail":true,"type":"n8n-nodes-base.httpRequest","typeVersion":4.5,"waitBetweenTries":3000},{"id":"1cf8574a-363f-4d84-859f-b1091caf9709","name":"Extract Contacts","parameters":{"jsCode":"const src = $('Loop Over Sources').first().json || {};\nconst sourceUrl = String(src.url || '');\nconst sourceName = String(src.source_name || '');\nconst directoryCategory = String(src.directory_category || '');\nconst items = $input.all();\nconst out = [];\n\nlet sourceHost = '';\ntry {\n  sourceHost = new URL(sourceUrl).hostname.replace(/^www\\./i, '').toLowerCase();\n} catch {}\n\n// Jargon / boilerplate / directory UI noise filter\nconst JARGON_LINE_RE = /^(skip to (main )?content|home|about( us)?|contact( us)?|login|log in|sign in|sign up|register|search|filter|browse|categories|all categories|locations|states|cities|advertise( with us)?|add (your )?business|add listing|submit listing|privacy policy|terms( & conditions| of service| of use)?|cookie policy|faq|help|support|blog|news|careers|jobs|events|copyright|all rights reserved|follow us|share|read more|view more|learn more|see all|load more|next|previous|prev|menu|close|accept|decline|powered by|claim this business|write a review|verified|featured|sponsored|back to top)$/i;\n\nconst JARGON_NAME_RE = /^(home|login|register|sign up|sign in|search|contact us|about us|privacy policy|terms|categories|listings|directory|businesses|startups|vendors|nigeria|lagos|abuja|rivers|kano|unknown|untitled|menu|navigation|cookie|copyright|vconnect|connectnigeria|businesslist|ngcontacts|9jadirectory|nigeriayponline|lagoschamber|elannigeria|lagosinnovates|startupmaphub|technaija)$/i;\n\nconst JUNK_EMAIL_RE = /(noreply|no-reply|donotreply|mailer-daemon|postmaster|webmaster|hostmaster|abuse|privacy|dmca|example\\.com|sentry\\.io|wixpress\\.com|wordpress|cloudflare|w3\\.org|schema\\.org|googleapis|gstatic|jquery|bootstrap|fontawesome)/i;\n\nconst JUNK_DOMAIN_RE = /(google\\.com|googleapis\\.com|gstatic\\.com|googletagmanager\\.com|google-analytics\\.com|doubleclick\\.net|facebook\\.com\\/sharer|facebook\\.com\\/tr|connect\\.facebook\\.net|w3\\.org|schema\\.org|cloudflare\\.com|jsdelivr\\.net|unpkg\\.com|cdnjs\\.cloudflare\\.com|gravatar\\.com|wp-content|wp-includes|youtube\\.com\\/embed|vimeo\\.com|apple\\.com\\/app-store|play\\.google\\.com|whatsapp\\.com\\/send|api\\.whatsapp\\.com|t\\.me\\/share)/i;\n\nconst CHALLENGE_PAGE_RE = /(just a moment\\.\\.\\.|performing security verification|enable javascript and cookies to continue|cloudflare|cf-browser-verification|attention required! \\| cloudflare|ddos-guard|bot protection|access denied)/i;\n\nconst emailRe = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi;\nconst phoneRe = /(?:\\+?234|[0])[\\s.-]?[789][01]\\d[\\s.-]?\\d{3}[\\s.-]?\\d{4}|\\+234[\\s.-]?\\d{1,3}[\\s.-]?\\d{3}[\\s.-]?\\d{3,4}|\\b0[1-9]\\d[\\s.-]?\\d{3,4}[\\s.-]?\\d{3,4}\\b/g;\nconst urlRe = /https?:\\/\\/[^\\s)\\\"'<>\\]}]+/gi;\n\nconst SECTOR_RULES = [\n  { label: 'FinTech & Financial Services', re: /\\b(fintech|bank|banking|payment|wallet|lending|loan|credit|insurtech|insurance|microfinance|investment|wealth|capital|finance|financial)\\b/i },\n  { label: 'Logistics, Transport & Supply Chain', re: /\\b(logistics|freight|cargo|haulage|courier|delivery|shipping|supply chain|fleet|transport|warehousing|clearing)\\b/i },\n  { label: 'Energy, Solar & Power', re: /\\b(solar|inverter|renewable|energy|power|battery|generator|oil & gas|petroleum|electrical)\\b/i },\n  { label: 'Software, IT & AI', re: /\\b(software|saas|ai\\b|artificial intelligence|cloud|cybersecurity|data|analytics|tech|technology|it solutions|web development|mobile app|erp|automation)\\b/i },\n  { label: 'HealthTech & Healthcare', re: /\\b(health|healthtech|hospital|clinic|pharma|pharmaceutical|medical|diagnostic|dental|wellness|telemedicine)\\b/i },\n  { label: 'AgriTech & Agriculture', re: /\\b(agritech|agric|agriculture|farm|farming|agro|livestock|poultry|food processing|commodity)\\b/i },\n  { label: 'Real Estate & Construction', re: /\\b(real estate|property|properties|construction|engineering|architect|building|estate|facility management|housing)\\b/i },\n  { label: 'E-Commerce & Retail', re: /\\b(e-commerce|ecommerce|retail|store|marketplace|wholesale|supermarket|consumer goods|fmcg|fashion|apparel)\\b/i },\n  { label: 'EdTech & Education', re: /\\b(edtech|education|school|academy|training|learning|university|institute|tutoring)\\b/i },\n  { label: 'Manufacturing & Industrial', re: /\\b(manufacturing|manufacturer|factory|industrial|equipment|machinery|packaging|plastics|chemical)\\b/i },\n  { label: 'Media, Marketing & Creative', re: /\\b(marketing|advertising|media|agency|branding|pr\\b|public relations|creative|studio|production|digital marketing)\\b/i },\n  { label: 'Consulting & Professional Services', re: /\\b(consulting|consultancy|legal|law firm|accounting|audit|tax|hr\\b|human resources|recruitment|advisory)\\b/i }\n];\n\nfunction detectBusinessCategory(text, fallbackCategory) {\n  let bestLabel = '';\n  let bestScore = 0;\n  for (const rule of SECTOR_RULES) {\n    const matches = text.match(new RegExp(rule.re.source, 'gi'));\n    const score = matches ? matches.length : 0;\n    if (score > bestScore) {\n      bestScore = score;\n      bestLabel = rule.label;\n    }\n  }\n  return bestLabel || fallbackCategory || 'General Business';\n}\n\nfunction classifyEntity(text, name) {\n  const productSignals = /\\b(product|pricing|buy now|add to cart|plan|starter|pro|enterprise|subscription|feature|version|v\\d+|app|platform|tool|kit|device|model|pack|bundle|api|sdk)\\b/i;\n  const companySignals = /\\b(ltd|limited|llc|inc|plc|corp|company|enterprise|group|holdings|solutions|services|agency|consultancy|studio|ventures|associates|partners|nigeria)\\b/i;\n\n  const prodScore = (text.match(new RegExp(productSignals.source, 'gi')) || []).length + (productSignals.test(name) ? 2 : 0);\n  const compScore = (text.match(new RegExp(companySignals.source, 'gi')) || []).length + (companySignals.test(name) ? 2 : 0);\n\n  return prodScore > compScore ? 'Product' : 'Company';\n}\n\nfunction cleanTextLines(raw) {\n  return String(raw || '')\n    .split(/\\r?\\n/)\n    .map((l) => l.replace(/\\s+/g, ' ').trim())\n    .filter((l) => {\n      if (!l || l.length < 3) return false;\n      if (JARGON_LINE_RE.test(l)) return false;\n      if (/^[\\W_]+$/.test(l)) return false;\n      return true;\n    });\n}\n\nfunction uniqClean(arr, normalizer) {\n  const outArr = [];\n  const seen = new Set();\n  for (const raw of arr) {\n    const val = normalizer ? normalizer(raw) : String(raw || '').trim();\n    if (!val) continue;\n    const key = val.toLowerCase();\n    if (!seen.has(key)) {\n      seen.add(key);\n      outArr.push(val);\n    }\n  }\n  return outArr;\n}\n\nfunction extractContactsFromBlock(blockText) {\n  const emails = uniqClean(blockText.match(emailRe) || [], (e) => e.replace(/[.,;:!?)\"']+$/, '').trim())\n    .filter((e) => !/\\.(png|jpg|jpeg|gif|webp|svg|css|js|woff|ttf)$/i.test(e))\n    .filter((e) => !JUNK_EMAIL_RE.test(e));\n\n  const phones = uniqClean(blockText.match(phoneRe) || [], (p) => p.replace(/[.,;:!?)\"']+$/, '').replace(/\\s+/g, ' ').trim())\n    .filter((p) => {\n      const digits = p.replace(/\\D/g, '');\n      if (digits.length < 10 || digits.length > 14) return false;\n      if (/^(\\d)\\1+$/.test(digits)) return false;\n      return true;\n    });\n\n  const urls = uniqClean(blockText.match(urlRe) || [], (u) => u.replace(/[.,;:!?)\"'\\]]+$/, '').trim())\n    .filter((u) => !/\\.(png|jpg|jpeg|gif|webp|svg|css|js|ico|woff2?|ttf|pdf|zip)(\\?.*)?$/i.test(u))\n    .filter((u) => !JUNK_DOMAIN_RE.test(u));\n\n  const websites = [];\n  const instagram = [];\n  const xAccounts = [];\n  const linkedin = [];\n\n  for (const u of urls) {\n    try {\n      const parsed = new URL(u);\n      const host = parsed.hostname.replace(/^www\\./i, '').toLowerCase();\n      if (host.includes('instagram.com')) {\n        if (!/\\/(p|reel|explore|accounts)\\//i.test(parsed.pathname) && parsed.pathname.length > 1) instagram.push(u);\n      } else if (host === 'x.com' || host.endsWith('.x.com') || host === 'twitter.com' || host.endsWith('.twitter.com')) {\n        if (!/\\/(intent|share|home|search|hashtag)\\b/i.test(parsed.pathname) && parsed.pathname.length > 1) xAccounts.push(u);\n      } else if (host.includes('linkedin.com')) {\n        if (/\\/(company|in|showcase)\\//i.test(parsed.pathname)) linkedin.push(u);\n      } else if (sourceHost && (host === sourceHost || host.endsWith('.' + sourceHost))) {\n        if (/\\/(business|company|companies|vendor|startup|profile|listing)\\/[^/?#]+/i.test(parsed.pathname)) {\n          websites.push(u);\n        }\n      } else {\n        websites.push(u);\n      }\n    } catch {}\n  }\n\n  return { emails, phones, websites, instagram, xAccounts, linkedin };\n}\n\nfunction extractNameFromBlock(lines, fallbackTitle) {\n  for (const line of lines.slice(0, 6)) {\n    let cleaned = line\n      .replace(/^#+\\s*/, '')\n      .replace(/^\\[([^\\]]+)\\]\\([^\\)]+\\)$/, '$1')\n      .replace(/^\\*+|\\*+$/g, '')\n      .replace(/\\s*[-|–—]\\s*(lagos|abuja|nigeria|verified|view profile|contact).*$/i, '')\n      .trim();\n\n    if (cleaned.length < 3 || cleaned.length > 85) continue;\n    if (/^https?:\\/\\//i.test(cleaned)) continue;\n    if (/@/.test(cleaned)) continue;\n    if (/^\\+?\\d[\\d\\s()-]{6,}$/.test(cleaned)) continue;\n    if (JARGON_NAME_RE.test(cleaned)) continue;\n    if ((cleaned.match(/\\b(the|and|for|with|from|that|this|are|our|your|we)\\b/gi) || []).length >= 3) continue;\n    return cleaned;\n  }\n  return fallbackTitle || '';\n}\n\nfor (const it of items) {\n  const j = it.json || {};\n  const resultObj = Array.isArray(j.results) && j.results[0] ? j.results[0] : j;\n\n  if (resultObj.success === false || j.error) {\n    continue;\n  }\n\n  const mdRaw =\n    (resultObj.markdown && typeof resultObj.markdown === 'object'\n      ? resultObj.markdown.fit_markdown || resultObj.markdown.raw_markdown\n      : resultObj.markdown) ||\n    resultObj.extracted_content ||\n    resultObj.text ||\n    '';\n\n  const pageTitle = String(\n    (resultObj.metadata && (resultObj.metadata.title || resultObj.metadata.ogTitle)) ||\n    resultObj.title ||\n    ''\n  )\n    .replace(/\\s*[-|–—|:]\\s*(home|official site|directory|nigeria|business directory).*$/i, '')\n    .trim();\n\n  const cleanedLines = cleanTextLines(mdRaw);\n  const cleanedFullText = cleanedLines.join('\\n');\n  if (!cleanedFullText.trim()) continue;\n  if (CHALLENGE_PAGE_RE.test(pageTitle) || CHALLENGE_PAGE_RE.test(cleanedFullText.slice(0, 600))) {\n    continue;\n  }\n\n  const rawBlocks = cleanedFullText\n    .split(/\\n(?=#{1,4}\\s+)|\\n-{3,}\\n|\\n\\*{3,}\\n/)\n    .map((b) => b.trim())\n    .filter((b) => b.length >= 25);\n\n  const entityRecords = [];\n\n  for (const block of rawBlocks) {\n    const blockLines = cleanTextLines(block);\n    const contacts = extractContactsFromBlock(block);\n    const hasContactSignal =\n      contacts.emails.length > 0 ||\n      contacts.phones.length > 0 ||\n      contacts.websites.length > 0 ||\n      contacts.instagram.length > 0 ||\n      contacts.xAccounts.length > 0 ||\n      contacts.linkedin.length > 0;\n\n    if (!hasContactSignal) continue;\n\n    const entityName = extractNameFromBlock(blockLines, '');\n    if (!entityName || JARGON_NAME_RE.test(entityName)) continue;\n\n    entityRecords.push({\n      name: entityName,\n      text: block,\n      contacts\n    });\n  }\n\n  const seenEntities = new Set();\n  for (const rec of entityRecords) {\n    const normKey = rec.name.toLowerCase();\n    if (seenEntities.has(normKey)) continue;\n    seenEntities.add(normKey);\n\n    const entityType = classifyEntity(rec.text, rec.name);\n    const businessCategory = detectBusinessCategory(rec.text, directoryCategory);\n    const c = rec.contacts;\n\n    out.push({\n      json: {\n        date_scraped: new Date().toISOString(),\n        source_name: sourceName,\n        directory_category: directoryCategory,\n        source_url: sourceUrl,\n        company_or_product_name: rec.name,\n        entity_type: entityType,\n        business_category: businessCategory,\n        emails: c.emails.join(' | '),\n        phone_numbers: c.phones.join(' | '),\n        websites: c.websites.join(' | '),\n        instagram: c.instagram.join(' | '),\n        x_accounts: c.xAccounts.join(' | '),\n        linkedin: c.linkedin.join(' | '),\n        email_count: c.emails.length,\n        phone_count: c.phones.length,\n        website_count: c.websites.length,\n        instagram_count: c.instagram.length,\n        x_count: c.xAccounts.length,\n        linkedin_count: c.linkedin.length\n      }\n    });\n  }\n}\n\nreturn out;"},"position":[1616,304],"type":"n8n-nodes-base.code","typeVersion":2},{"credentials":{"googleSheetsOAuth2Api":{"name":"Google Sheets account"}},"id":"feeb9827-5d70-4f0b-a757-8dc4c176b1","name":"Append Extracted Contacts","parameters":{"columns":{"mappingMode":"defineBelow","schema":[{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"date_scraped","id":"date_scraped","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"source_name","id":"source_name","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"directory_category","id":"directory_category","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"source_url","id":"source_url","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"company_or_product_name","id":"company_or_product_name","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"entity_type","id":"entity_type","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"business_category","id":"business_category","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"emails","id":"emails","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"phone_numbers","id":"phone_numbers","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"websites","id":"websites","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"instagram","id":"instagram","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"x_accounts","id":"x_accounts","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"linkedin","id":"linkedin","required":false,"type":"string"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"email_count","id":"email_count","required":false,"type":"number"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"phone_count","id":"phone_count","required":false,"type":"number"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"website_count","id":"website_count","required":false,"type":"number"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"instagram_count","id":"instagram_count","required":false,"type":"number"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"x_count","id":"x_count","required":false,"type":"number"},{"canBeUsedToMatch":true,"defaultMatch":false,"display":true,"displayName":"linkedin_count","id":"linkedin_count","required":false,"type":"number"}],"value":{"business_category":"={{ $json.business_category }}","company_or_product_name":"={{ $json.company_or_product_name }}","date_scraped":"={{ $json.date_scraped }}","directory_category":"={{ $json.directory_category }}","email_count":"={{ $json.email_count }}","emails":"={{ $json.emails }}","entity_type":"={{ $json.entity_type }}","instagram":"={{ $json.instagram }}","instagram_count":"={{ $json.instagram_count }}","linkedin":"={{ $json.linkedin }}","linkedin_count":"={{ $json.linkedin_count }}","phone_count":"={{ $json.phone_count }}","phone_numbers":"={{ $json.phone_numbers }}","source_name":"={{ $json.source_name }}","source_url":"={{ $json.source_url }}","website_count":"={{ $json.website_count }}","websites":"={{ $json.websites }}","x_accounts":"={{ $json.x_accounts }}","x_count":"={{ $json.x_count }}"}},"documentId":{"__rl":true,"cachedResultName":"Crawl4AI Business Contacts","mode":"id","value":"1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E"},"options":{},"sheetName":{"__rl":true,"cachedResultName":"business_contacts","mode":"name","value":"business_contacts"}},"position":[1840,304],"type":"n8n-nodes-base.googleSheets","typeVersion":4.7}],"settings":{"availableInMCP":true,"binaryMode":"separate","executionOrder":"v1"},"tags":[]}
+{
+  "active": false,
+  "connections": {
+    "Start Scraper": {
+      "main": [
+        [
+          {
+            "node": "Scrape Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Config": {
+      "main": [
+        [
+          {
+            "node": "Read Sources Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sources Sheet": {
+      "main": [
+        [
+          {
+            "node": "Filter Active Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Active Sources": {
+      "main": [
+        [
+          {
+            "node": "Append Run Started",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Valid Sources?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Valid Sources?": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Run Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Sources": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Crawl Target Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crawl Target Page": {
+      "main": [
+        [
+          {
+            "node": "Normalize Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Markdown": {
+      "main": [
+        [
+          {
+            "node": "Extract Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Contacts": {
+      "main": [
+        [
+          {
+            "node": "Is Contact Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Contact Row": {
+      "main": [
+        [
+          {
+            "node": "Upsert Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Run Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Contact": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Run Log": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "description": "Scrapes public business directory pages via self-hosted Crawl4AI and extracts emails, phone numbers, websites, and social links into Google Sheets.",
+  "meta": {
+    "liveWorkflowId": "NuDkkcjDEZjcYDW7",
+    "liveVersionId": "358c4909-636b-488c-93c4-278e541cd264",
+    "mirroredAt": "2026-12-01"
+  },
+  "name": "Smart Automations Business Contact Scraper",
+  "nodeGroups": [
+    {
+      "id": "15fef0d1-5191-47d6-8ec3-f5a5b818ebf4",
+      "name": "Setup & Source Registry",
+      "nodeNames": [
+        "Scrape Config",
+        "Read Sources Sheet"
+      ],
+      "description": "Creates the run identity and reads the source registry."
+    },
+    {
+      "id": "c0da963a-eabc-4868-b42c-90285fb1d8aa",
+      "name": "Crawl & Extract Contacts",
+      "nodeNames": [
+        "Crawl Target Page",
+        "Normalize Markdown",
+        "Extract Contacts"
+      ],
+      "description": "Deterministic crawl, markdown normalization and per-source contact extraction. No model calls."
+    }
+  ],
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "bbfeca33-e0b4-40b1-9701-ff5f7d239eb3",
+      "name": "Start Scraper",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        208,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "crawl4ai",
+              "name": "crawl4aiUrl",
+              "type": "string",
+              "value": "http://crawl4ai:11235/crawl"
+            },
+            {
+              "id": "docid",
+              "name": "sheetDocumentId",
+              "type": "string",
+              "value": "1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E"
+            },
+            {
+              "id": "sources",
+              "name": "sourcesTabName",
+              "type": "string",
+              "value": "sources"
+            },
+            {
+              "id": "contacts",
+              "name": "contactsTabName",
+              "type": "string",
+              "value": "business_contacts"
+            },
+            {
+              "id": "runid",
+              "name": "run_id",
+              "type": "string",
+              "value": "=run_{{ $now.toFormat('yyyyLLdd_HHmmss') }}"
+            },
+            {
+              "id": "started",
+              "name": "run_started_at",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            },
+            {
+              "id": "limit",
+              "name": "limit_sources",
+              "type": "string",
+              "value": "0"
+            },
+            {
+              "id": "filter",
+              "name": "source_filter",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14e7c120-f865-429f-82a4-43f15d3242b0",
+      "name": "Scrape Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        432,
+        176
+      ]
+    },
+    {
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "982d13be-f480-4f0b-a757-7b3acce4278e",
+      "name": "Read Sources Sheet",
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Crawl4AI Business Contacts",
+          "mode": "id",
+          "value": "1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "sources",
+          "mode": "name",
+          "value": "sources"
+        }
+      },
+      "position": [
+        656,
+        176
+      ],
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Scrape Config').first().json || {};\nconst runId = String(cfg.run_id || '');\nconst runStartedAt = String(cfg.run_started_at || '');\nconst sourceFilter = String(cfg.source_filter || '').trim().toLowerCase();\nlet lim = parseInt(cfg.limit_sources, 10);\nconst rows = $input.all();\nconst valid = [];\nconst skipped = [];\nfor (const row of rows) {\n  const j = row.json || {};\n  const url = String(j.url || '').trim();\n  const activeRaw = String(j.active ?? '').trim().toLowerCase();\n  const isActive = j.active === true || activeRaw === 'true' || activeRaw === '1' || activeRaw === 'yes';\n  const name = String(j.source_name || '').trim() || url || '(unnamed)';\n  if (!isActive || !/^https?:\\/\\//i.test(url)) { skipped.push(name); continue; }\n  if (sourceFilter && name.toLowerCase().indexOf(sourceFilter) === -1) continue;\n  valid.push({ json: {\n    source_name: name,\n    directory_category: String(j.category || '').trim() || 'General Directory',\n    url: url,\n    notes: String(j.notes || '').trim(),\n    parser: String(j.parser || 'auto').trim().toLowerCase() || 'auto'\n  }});\n}\nif (!Number.isFinite(lim) || lim <= 0) lim = valid.length;\nconst picked = valid.slice(0, lim);\nconst skippedDetail = skipped.length ? ('skipped_inactive: ' + skipped.length + ' (' + skipped.slice(0, 3).join('; ') + (skipped.length > 3 ? '...' : '') + ')') : '';\nconst filterDetail = sourceFilter ? ('source_filter=' + sourceFilter) : '';\nconst meta = { _run_id: runId, _run_started_at: runStartedAt, _valid_count: picked.length, _skipped_count: skipped.length, _skipped_detail: [skippedDetail, filterDetail].filter(Boolean).join(' | ') };\nif (picked.length === 0) {\n  return [{ json: Object.assign({\n    source_name: '(no valid sources)', directory_category: '', url: '', notes: '', parser: '',\n    _no_sources: true,\n    run_id: runId, run_started_at: runStartedAt, source_url: '', status: 'skipped_inactive',\n    contact_count: 0, error: meta._skipped_detail || 'no valid sources'\n  }, meta) }];\n}\nreturn picked.map(function (it) { return { json: Object.assign({}, it.json, meta) }; });\n"
+      },
+      "id": "e2d1f1d2-8f3c-4a91-9d3f-5b8c0b9a7c11",
+      "name": "Filter Active Sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "run_id",
+              "id": "run_id",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "run_started_at",
+              "id": "run_started_at",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_name",
+              "id": "source_name",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_url",
+              "id": "source_url",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "contacts_found",
+              "id": "contacts_found",
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "error",
+              "id": "error",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "workflow_execution_id",
+              "id": "workflow_execution_id",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "contacts_found": "={{ $json._valid_count }}",
+            "error": "={{ $json._skipped_detail }}",
+            "run_id": "={{ $json._run_id }}",
+            "run_started_at": "={{ $json._run_started_at }}",
+            "source_name": "started",
+            "source_url": "",
+            "status": "started",
+            "workflow_execution_id": "={{ $execution.id }}"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Crawl4AI Business Contacts",
+          "mode": "id",
+          "value": "1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E"
+        },
+        "operation": "append",
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "run_log",
+          "mode": "name",
+          "value": "run_log"
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "d9ebdaad-6a5a-4802-bad0-1a9467f134d0",
+      "name": "Append Run Started",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        992,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-sources-cond",
+              "leftValue": "={{ String($json._no_sources) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals",
+                "name": "filter.operator.notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "023755ce-16ce-44a6-ac22-2591f8feda27",
+      "name": "Has Valid Sources?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        540,
+        520
+      ]
+    },
+    {
+      "id": "6b515ff5-dd19-4cf1-8082-9183e7246dc2",
+      "name": "Loop Over Sources",
+      "parameters": {
+        "options": {}
+      },
+      "position": [
+        1104,
+        176
+      ],
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Scrape Config').first().json.crawl4aiUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"urls\": [$json.url], \"word_count_threshold\": 15, \"exclude_external_links\": false, \"remove_overlay_elements\": true } }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "06d252c3-bf9d-437a-ac71-ddcc4eb74a97",
+      "name": "Crawl Target Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Crawl4AI Local"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Strips bold emphasis around numbered list markers so the numbered parser\n// sees \"1. Name\". ELAN and similar WordPress directories wrap each entry\n// marker in ** **.\nconst items = $input.all();\nfor (const it of items) {\n  const j = it.json || {};\n  const results = Array.isArray(j.results) ? j.results : null;\n  if (!results) continue;\n  for (const r of results) {\n    const md = r.markdown;\n    if (!md || typeof md !== 'object') continue;\n    for (const key of ['fit_markdown', 'raw_markdown', 'markdown_with_citations']) {\n      if (typeof md[key] !== 'string') continue;\n      md[key] = md[key].replace(/^(\\s*)\\*\\*(\\d{1,3}\\\\?[.)]\\s[^\\n]*?)\\*\\*(\\s*)$/gm, '$1$2$3');\n    }\n  }\n}\nreturn items;\n"
+      },
+      "id": "c4a1f0de-5b62-4a77-9f0e-2f5f3c7d8a90",
+      "name": "Normalize Markdown",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic contact extractor with per-source parser strategies.\n// No model calls. Emits contact items plus exactly one summary item per source.\nconst cfg = $('Scrape Config').first().json || {};\nconst runId = String(cfg.run_id || '');\nconst runStartedAt = String(cfg.run_started_at || '');\n\nfunction currentSource() {\n  try { const paired = $('Loop Over Sources').item; if (paired && paired.json) return paired.json; } catch (e) {}\n  try { const all = $('Loop Over Sources').all(); if (all && all.length) return all[all.length - 1].json || {}; } catch (e) {}\n  try { return $('Loop Over Sources').first().json || {}; } catch (e) {}\n  return {};\n}\n\nconst src = currentSource();\nconst sourceUrl = String(src.url || '');\nconst sourceName = String(src.source_name || '');\nconst directoryCategory = String(src.directory_category || '');\nconst parserStrategy = String(src.parser || 'auto').toLowerCase();\n\nlet sourceHost = '';\ntry { sourceHost = new URL(sourceUrl).hostname.replace(/^www\\./i, '').toLowerCase(); } catch (e) {}\n\nfunction summary(status, count, err) {\n  return { json: {\n    _row_kind: 'summary', run_id: runId, run_started_at: runStartedAt,\n    source_name: sourceName || '(unnamed source)', source_url: sourceUrl,\n    status: status, contact_count: count, error: String(err || '')\n  } };\n}\n\nconst JARGON_LINE_RE = /^(skip to (main )?content|home|about( us)?|contact( us)?|login|log in|sign in|sign up|register|search|filter|browse|categories|all categories|locations|states|cities|advertise( with us)?|add (your )?business|add listing|submit listing|privacy policy|terms( & conditions| of service| of use)?|cookie policy|faq|help|support|blog|news|careers|jobs|events|copyright|all rights reserved|follow us|share|read more|view more|learn more|see all|load more|next|previous|prev|menu|close|accept|decline|powered by|claim this business|write a review|verified|featured|sponsored|back to top)$/i;\nconst JARGON_NAME_RE = /^(home|login|register|sign up|sign in|search|contact us|about us|privacy policy|terms|categories|listings|directory|businesses|startups|vendors|nigeria|lagos|abuja|rivers|kano|unknown|untitled|menu|navigation|cookie|copyright|vconnect|connectnigeria|businesslist|ngcontacts|9jadirectory|nigeriayponline|lagoschamber|elannigeria|lagosinnovates|startupmaphub|technaija|read more|view profile|apply filters|select state|select business type|stay updated|subscribe|newsletter|install app|download app|get the app|follow us|share this)$/i;\nconst JUNK_EMAIL_RE = /(noreply|no-reply|donotreply|mailer-daemon|postmaster|webmaster|hostmaster|abuse|privacy|dmca|example\\.com|sentry\\.io|wixpress\\.com|wordpress|cloudflare|w3\\.org|schema\\.org|googleapis|gstatic|jquery|bootstrap|fontawesome)/i;\nconst JUNK_DOMAIN_RE = /(google\\.com|googleapis\\.com|gstatic\\.com|googletagmanager\\.com|google-analytics\\.com|doubleclick\\.net|facebook\\.com\\/sharer|facebook\\.com\\/tr|connect\\.facebook\\.net|w3\\.org|schema\\.org|cloudflare\\.com|jsdelivr\\.net|unpkg\\.com|cdnjs\\.cloudflare\\.com|gravatar\\.com|wp-content|wp-includes|youtube\\.com\\/embed|vimeo\\.com|apple\\.com\\/app-store|play\\.google\\.com|whatsapp\\.com\\/send|api\\.whatsapp\\.com|t\\.me\\/share)/i;\nconst CHALLENGE_PAGE_RE = /(just a moment\\.\\.\\.|performing security verification|enable javascript and cookies to continue|cf-browser-verification|attention required!? \\| cloudflare|ddos-guard|bot protection|access denied|403 forbidden|request blocked)/i;\nconst PROFILE_PATH_RE = /\\/(company|companies|business|businesses|listing|listings|vendor|vendors|profile|profiles|startup|startups|member|members|directory)\\//i;\n\nconst emailRe = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi;\nconst phoneRe = /(?:\\+?234|0)[\\s.-]?[789][01]\\d[\\s.-]?\\d{3}[\\s.-]?\\d{4}|\\+234[\\s.-]?\\d{1,3}[\\s.-]?\\d{3}[\\s.-]?\\d{3,4}|\\b0[1-9]\\d[\\s.-]?\\d{3,4}[\\s.-]?\\d{3,4}\\b/g;\nconst urlRe = /https?:\\/\\/[^\\s)\"'<>\\]]+/gi;\n\nconst SECTOR_RULES = [\n  { label: 'FinTech & Financial Services', re: /\\b(fintech|bank|banking|payment|wallet|lending|loan|credit|insurtech|insurance|microfinance|investment|wealth|capital|finance|financial)\\b/i },\n  { label: 'Logistics, Transport & Supply Chain', re: /\\b(logistics|freight|cargo|haulage|courier|delivery|shipping|supply chain|fleet|transport|warehousing|clearing)\\b/i },\n  { label: 'Energy, Solar & Power', re: /\\b(solar|inverter|renewable|energy|power|battery|generator|oil & gas|petroleum|electrical)\\b/i },\n  { label: 'Software, IT & AI', re: /\\b(software|saas|ai\\b|artificial intelligence|cloud|cybersecurity|data|analytics|tech|technology|it solutions|web development|mobile app|erp|automation)\\b/i },\n  { label: 'HealthTech & Healthcare', re: /\\b(health|healthtech|hospital|clinic|pharma|pharmaceutical|medical|diagnostic|dental|wellness|telemedicine)\\b/i },\n  { label: 'AgriTech & Agriculture', re: /\\b(agritech|agric|agriculture|farm|farming|agro|livestock|poultry|food processing|commodity)\\b/i },\n  { label: 'Real Estate & Construction', re: /\\b(real estate|property|properties|construction|engineering|architect|building|estate|facility management|housing)\\b/i },\n  { label: 'E-Commerce & Retail', re: /\\b(e-commerce|ecommerce|retail|store|marketplace|wholesale|supermarket|consumer goods|fmcg|fashion|apparel)\\b/i },\n  { label: 'EdTech & Education', re: /\\b(edtech|education|school|academy|training|learning|university|institute|tutoring)\\b/i },\n  { label: 'Manufacturing & Industrial', re: /\\b(manufacturing|manufacturer|factory|industrial|equipment|machinery|packaging|plastics|chemical)\\b/i },\n  { label: 'Media, Marketing & Creative', re: /\\b(marketing|advertising|media|agency|branding|pr\\b|public relations|creative|studio|production|digital marketing)\\b/i },\n  { label: 'Consulting & Professional Services', re: /\\b(consulting|consultancy|legal|law firm|accounting|audit|tax|hr\\b|human resources|recruitment|advisory)\\b/i }\n];\n\nfunction detectBusinessCategory(text, fallbackCategory) {\n  let bestLabel = '';\n  let bestScore = 0;\n  for (const rule of SECTOR_RULES) {\n    const matches = text.match(new RegExp(rule.re.source, 'gi'));\n    const score = matches ? matches.length : 0;\n    if (score > bestScore) { bestScore = score; bestLabel = rule.label; }\n  }\n  return bestLabel || fallbackCategory || 'General Business';\n}\n\nfunction classifyEntity(text, name) {\n  const productSignals = /\\b(product|pricing|buy now|add to cart|plan|starter|pro|enterprise|subscription|feature|version|v\\d+|app|platform|tool|kit|device|model|pack|bundle|api|sdk)\\b/i;\n  const companySignals = /\\b(ltd|limited|llc|inc|plc|corp|company|enterprise|group|holdings|solutions|services|agency|consultancy|studio|ventures|associates|partners|nigeria)\\b/i;\n  const prodScore = (text.match(new RegExp(productSignals.source, 'gi')) || []).length + (productSignals.test(name) ? 2 : 0);\n  const compScore = (text.match(new RegExp(companySignals.source, 'gi')) || []).length + (companySignals.test(name) ? 2 : 0);\n  return prodScore > compScore ? 'Product' : 'Company';\n}\n\nfunction cleanTextLines(raw) {\n  return String(raw || '').split(/\\r?\\n/)\n    .map(function (l) { return l.replace(/\\s+/g, ' ').trim(); })\n    .filter(function (l) {\n      if (!l || l.length < 3) return false;\n      if (JARGON_LINE_RE.test(l)) return false;\n      if (/^[\\W_]+$/.test(l)) return false;\n      return true;\n    });\n}\n\nfunction uniqClean(arr, normalizer) {\n  const outArr = [];\n  const seen = new Set();\n  for (const raw of arr) {\n    const val = normalizer ? normalizer(raw) : String(raw || '').trim();\n    if (!val) continue;\n    const key = val.toLowerCase();\n    if (!seen.has(key)) { seen.add(key); outArr.push(val); }\n  }\n  return outArr;\n}\n\nfunction hasContact(c) {\n  return c.emails.length > 0 || c.phones.length > 0 || c.websites.length > 0 || c.instagram.length > 0 || c.xAccounts.length > 0 || c.linkedin.length > 0;\n}\n\nfunction extractContactsFromBlock(blockText) {\n  const emails = uniqClean(blockText.match(emailRe) || [], function (e) { return e.replace(/[.,;:!?)\\\"']+$/, '').trim(); })\n    .filter(function (e) { return !/\\.(png|jpg|jpeg|gif|webp|svg|css|js|woff|ttf)$/i.test(e); })\n    .filter(function (e) { return !JUNK_EMAIL_RE.test(e); });\n  const phones = uniqClean(blockText.match(phoneRe) || [], function (p) { return p.replace(/[.,;:!?)\\\"']+$/, '').replace(/\\s+/g, ' ').trim(); })\n    .filter(function (p) {\n      const digits = p.replace(/\\D/g, '');\n      if (digits.length < 10 || digits.length > 14) return false;\n      if (/^(\\d)\\1+$/.test(digits)) return false;\n      return true;\n    });\n  const urls = uniqClean(blockText.match(urlRe) || [], function (u) { return u.replace(/[.,;:!?)\\\"'\\]]+$/, '').trim(); })\n    .filter(function (u) { return !/\\.(png|jpg|jpeg|gif|webp|svg|css|js|ico|woff2?|ttf|pdf|zip)(\\?.*)?$/i.test(u); })\n    .filter(function (u) { return !JUNK_DOMAIN_RE.test(u); });\n\n  const websites = [];\n  const instagram = [];\n  const xAccounts = [];\n  const linkedin = [];\n  const brand = sourceHost ? sourceHost.split('.')[0] : '';\n  const isOwnSocial = function (u) { return brand && String(u).toLowerCase().indexOf(brand) !== -1; };\n  for (const u of urls) {\n    try {\n      const parsed = new URL(u);\n      const host = parsed.hostname.replace(/^www\\./i, '').toLowerCase();\n      if (host.includes('instagram.com') || host.includes('facebook.com') || host.includes('tiktok.com') || host.includes('youtube.com')) {\n        if (isOwnSocial(u)) continue;\n        if (host.includes('instagram.com') && !/\\/(p|reel|explore|accounts)\\//i.test(parsed.pathname) && parsed.pathname.length > 1) instagram.push(u);\n      } else if (host === 'x.com' || host.endsWith('.x.com') || host === 'twitter.com' || host.endsWith('.twitter.com')) {\n        if (isOwnSocial(u)) continue;\n        if (!/\\/(intent|share|home|search|hashtag)\\b/i.test(parsed.pathname) && parsed.pathname.length > 1) xAccounts.push(u);\n      } else if (host.includes('linkedin.com')) {\n        if (isOwnSocial(u)) continue;\n        if (/\\/(company|in|showcase)\\//i.test(parsed.pathname)) linkedin.push(u);\n      } else if (sourceHost && (host === sourceHost || host.endsWith('.' + sourceHost))) {\n        continue;\n      } else {\n        websites.push(u);\n      }\n    } catch (e) {}\n  }\n  return { emails: emails, phones: phones, websites: websites, instagram: instagram, xAccounts: xAccounts, linkedin: linkedin };\n}\n\nfunction cleanEntityName(raw) {\n  let cleaned = String(raw || '')\n    .replace(/^#{1,6}\\s*/, '')\n    .replace(/^\\s*\\d{1,3}\\\\?[.)]\\s+/, '')\n    .replace(/^\\[([^\\]]{2,90})\\]\\([^)]*\\)$/, '$1')\n    .replace(/^[-*•]\\s+/, '')\n    .replace(/\\*\\*/g, '')\n    .replace(/&amp;/gi, '&')\n    .replace(/\\s+/g, ' ')\n    .trim();\n  cleaned = cleaned.replace(/\\s*[-|–—:]\\s*(lagos|abuja|nigeria|verified|sponsored|featured|view profile|contact us)\\b.*$/i, '').trim();\n  cleaned = cleaned.replace(/[|,;.]+$/, '').trim();\n  if (cleaned.length < 3 || cleaned.length > 90) return '';\n  if (/^https?:\\/\\//i.test(cleaned)) return '';\n  if (/@/.test(cleaned)) return '';\n  if (/^\\+?\\d[\\d\\s()-]{6,}$/.test(cleaned)) return '';\n  if (/^\\d+$/.test(cleaned)) return '';\n  if (JARGON_NAME_RE.test(cleaned)) return '';\n  const stopWords = (cleaned.match(/\\b(the|and|for|with|from|that|this|are|our|your|we)\\b/gi) || []).length;\n  if (stopWords >= 3) return '';\n  return cleaned;\n}\n\nfunction nameFromEntry(text) {\n  let s = String(text || '').replace(/^\\s*\\d{1,3}\\\\?[.)]\\s*/, '').trim();\n  s = s.split(/\\b(?:Nature of Business|Contact Person|Contact|Address|Email|Phone|Website|Location)\\s*:/i)[0];\n  s = s.split(/\\s+[–—-]\\s+/)[0];\n  s = s.replace(/^(.+?)\\s+\\d{1,4}[A-Za-z]{0,3}[,.]?\\s+.*$/, '$1');\n  if (s.split(/\\s+/).length > 9) s = s.split(/\\s+/).slice(0, 9).join(' ');\n  return cleanEntityName(s);\n}\n\nfunction extractNameFromBlock(lines, fallbackTitle) {\n  for (const line of lines.slice(0, 6)) {\n    const cleaned = cleanEntityName(line);\n    if (cleaned) return cleaned;\n  }\n  return cleanEntityName(fallbackTitle) || '';\n}\n\nconst candidates = [];\nfunction addCandidate(rawName, blockText) {\n  const name = cleanEntityName(rawName);\n  if (!name) return;\n  const contacts = extractContactsFromBlock(blockText);\n  if (!hasContact(contacts)) return;\n  candidates.push({ name: name, text: blockText, contacts: contacts });\n}\n\nfunction parseTables(text) {\n  const lines = String(text || '').split(/\\r?\\n/);\n  for (let i = 0; i < lines.length; i++) {\n    if (lines[i].indexOf('|') === -1) continue;\n    const run = [];\n    let j = i;\n    while (j < lines.length && lines[j].indexOf('|') !== -1) { run.push(lines[j]); j++; }\n    i = j - 1;\n    if (run.length < 2) continue;\n    const rows = run.map(function (l) {\n      return l.trim().replace(/^\\|/, '').replace(/\\|$/, '').split('|').map(function (c) { return c.trim(); });\n    });\n    const header = rows[0].map(function (h) { return h.toLowerCase(); });\n    let nameIdx = -1;\n    for (let h = 0; h < header.length; h++) {\n      if (/(business|company|name|vendor|startup|member|organisation|organization)/.test(header[h]) && !/(id|number|no\\.?|phone|email|location)/.test(header[h])) { nameIdx = h; break; }\n    }\n    if (nameIdx < 0) nameIdx = 0;\n    for (let r = 1; r < rows.length; r++) {\n      const cells = rows[r];\n      if (!cells.length) continue;\n      let blank = true;\n      for (const c of cells) { if (c && !/^:?-{2,}:?$/.test(c)) { blank = false; break; } }\n      if (blank) continue;\n      const block = cells.join(' | ');\n      let name = String(cells[nameIdx] || '').trim();\n      if (!name || /@/.test(name) || /^[+\\d(]/.test(name) || name.length > 90) {\n        name = '';\n        for (const c of cells) {\n          if (!c || /@/.test(c)) continue;\n          if (/^[+\\d(][\\d\\s()\\-]{6,}$/.test(c)) continue;\n          if (c.length >= 3 && c.length <= 90) { name = c; break; }\n        }\n      }\n      addCandidate(name, block);\n    }\n  }\n}\n\nfunction parseNumbered(text) {\n  const parts = String(text || '').split(/\\n(?=\\s*\\d{1,3}\\\\?[.)]\\s+[A-Z0-9])/);\n  for (const p of parts) {\n    const clean = p.trim();\n    if (clean.length < 25) continue;\n    const name = nameFromEntry(clean);\n    if (!name) continue;\n    addCandidate(name, clean);\n  }\n}\n\nfunction parseProfileLinks(text, linksObj) {\n  const matches = [];\n  const re = /\\[([^\\]\\n]{2,90})\\]\\((https?:\\/\\/[^) \\n]+)\\)/g;\n  let m;\n  while ((m = re.exec(text)) !== null) {\n    if (PROFILE_PATH_RE.test(m[2])) matches.push({ index: m.index, end: m.index + m[0].length, name: m[1] });\n  }\n  for (let i = 0; i < matches.length; i++) {\n    const anchor = matches[i];\n    const start = anchor.end;\n    const stop = i + 1 < matches.length ? matches[i + 1].index : Math.min(text.length, start + 900);\n    const block = anchor.name + '\\n' + text.slice(start, Math.min(stop, start + 900));\n    addCandidate(anchor.name, block);\n  }\n  if (linksObj && Array.isArray(linksObj.internal)) {\n    for (const l of linksObj.internal) {\n      if (!l || !l.text || !PROFILE_PATH_RE.test(String(l.href || ''))) continue;\n      const idx = text.indexOf(l.text);\n      const block = idx >= 0 ? text.slice(idx, idx + 700) : l.text;\n      addCandidate(l.text, block);\n    }\n  }\n}\n\nfunction parseHeadings(text) {\n  const blocks = String(text || '').split(/\\n(?=#{1,4}\\s+)|(?:\\n-{3,}\\n)|(?:\\n\\*{3,}\\n)/)\n    .map(function (b) { return b.trim(); })\n    .filter(function (b) { return b.length >= 25; });\n  for (const b of blocks) {\n    const lines = cleanTextLines(b);\n    const name = extractNameFromBlock(lines, '');\n    if (!name) continue;\n    const probe = extractContactsFromBlock(b);\n    const totalContacts = probe.emails.length + probe.phones.length;\n    if (totalContacts > 3 && b.split(/\\r?\\n/).length > 20) continue;\n    addCandidate(name, b);\n  }\n}\n\nfunction recordKey(name, c) {\n  const norm = String(name || '').toLowerCase().replace(/\\s+/g, ' ').trim();\n  const first = c.emails[0] || c.phones[0] || c.websites[0] || c.instagram[0] || c.xAccounts[0] || c.linkedin[0] || '';\n  return norm + '|' + String(first).toLowerCase();\n}\n\nconst items = $input.all();\nlet resultObj = null;\nlet crawlError = '';\nfor (const it of items) {\n  const j = it.json || {};\n  if (j.error || j.errorMessage) crawlError = String((j.error && (j.error.message || j.error)) || j.errorMessage || 'crawl error');\n  let candidate = null;\n  if (Array.isArray(j.results) && j.results[0]) candidate = j.results[0];\n  else if (j.markdown || j.html || j.cleaned_html || j.fit_html) candidate = j;\n  if (candidate) { resultObj = candidate; break; }\n}\nif (!resultObj) return [summary('crawl_failed', 0, crawlError || 'no crawl result')];\nif (resultObj.success === false) return [summary('crawl_failed', 0, String(resultObj.error_message || 'crawl success=false'))];\n\nconst mdObj = resultObj.markdown;\nlet md = '';\nif (mdObj && typeof mdObj === 'object') md = mdObj.fit_markdown || mdObj.raw_markdown || mdObj.markdown_with_citations || '';\nelse if (typeof mdObj === 'string') md = mdObj;\nif (!md) md = typeof resultObj.extracted_content === 'string' ? resultObj.extracted_content : (resultObj.text || '');\nmd = String(md || '');\nif (!md.trim()) return [summary('ok_empty', 0, 'empty page body')];\n\nconst pageTitle = String((resultObj.metadata && (resultObj.metadata.title || resultObj.metadata['og:title'])) || resultObj.title || '');\nif (CHALLENGE_PAGE_RE.test(pageTitle) || CHALLENGE_PAGE_RE.test(md.slice(0, 800))) {\n  return [summary('challenged', 0, ('challenge page: ' + pageTitle).slice(0, 120))];\n}\n\nconst cleanedLines = cleanTextLines(md);\nconst cleanedFullText = cleanedLines.join('\\n');\nif (!cleanedFullText.trim()) return [summary('ok_empty', 0, 'no readable text')];\n\nif (parserStrategy === 'table') parseTables(cleanedFullText);\nelse if (parserStrategy === 'numbered') parseNumbered(cleanedFullText);\nelse if (parserStrategy === 'profile_links') parseProfileLinks(cleanedFullText, resultObj.links);\nelse if (parserStrategy === 'headings') parseHeadings(cleanedFullText);\nelse { parseTables(cleanedFullText); parseNumbered(cleanedFullText); parseProfileLinks(cleanedFullText, resultObj.links); parseHeadings(cleanedFullText); }\nif (candidates.length === 0 && parserStrategy !== 'auto' && parserStrategy !== 'headings') parseHeadings(cleanedFullText);\n\nconst out = [];\nconst seen = new Set();\nfor (const rec of candidates) {\n  const normKey = rec.name.toLowerCase().replace(/\\s+/g, ' ').trim();\n  if (!normKey || seen.has(normKey)) continue;\n  seen.add(normKey);\n  const entityType = classifyEntity(rec.text, rec.name);\n  const businessCategory = detectBusinessCategory(rec.text, directoryCategory);\n  const c = rec.contacts;\n  out.push({ json: {\n    date_scraped: new Date().toISOString(),\n    source_name: sourceName,\n    directory_category: directoryCategory,\n    source_url: sourceUrl,\n    company_or_product_name: rec.name,\n    entity_type: entityType,\n    business_category: businessCategory,\n    emails: c.emails.join(' | '),\n    phone_numbers: c.phones.join(' | '),\n    websites: c.websites.join(' | '),\n    instagram: c.instagram.join(' | '),\n    x_accounts: c.xAccounts.join(' | '),\n    linkedin: c.linkedin.join(' | '),\n    email_count: c.emails.length,\n    phone_count: c.phones.length,\n    website_count: c.websites.length,\n    instagram_count: c.instagram.length,\n    x_count: c.xAccounts.length,\n    linkedin_count: c.linkedin.length,\n    record_key: recordKey(rec.name, c),\n    _row_kind: 'contact'\n  }});\n}\nout.push(summary(out.length > 0 ? 'ok_contacts' : 'ok_empty', out.length, ''));\nreturn out;\n"
+      },
+      "id": "1cf8574a-363f-4d84-859f-b1091caf9709",
+      "name": "Extract Contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1616,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json._row_kind }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "contact"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        },
+        "looseTypeValidation": true
+      },
+      "id": "30059588-3625-48e9-9bcd-548893b795ab",
+      "name": "Is Contact Row",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1840,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "record_key"
+          ],
+          "schema": [
+            {
+              "display": true,
+              "displayName": "date_scraped",
+              "id": "date_scraped",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_name",
+              "id": "source_name",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "directory_category",
+              "id": "directory_category",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_url",
+              "id": "source_url",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "company_or_product_name",
+              "id": "company_or_product_name",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "entity_type",
+              "id": "entity_type",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "business_category",
+              "id": "business_category",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "emails",
+              "id": "emails",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "phone_numbers",
+              "id": "phone_numbers",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "websites",
+              "id": "websites",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "instagram",
+              "id": "instagram",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "x_accounts",
+              "id": "x_accounts",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "linkedin",
+              "id": "linkedin",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "email_count",
+              "id": "email_count",
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "phone_count",
+              "id": "phone_count",
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "website_count",
+              "id": "website_count",
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "instagram_count",
+              "id": "instagram_count",
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "x_count",
+              "id": "x_count",
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "linkedin_count",
+              "id": "linkedin_count",
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "record_key",
+              "id": "record_key",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "date_scraped": "={{ $json.date_scraped }}",
+            "source_name": "={{ $json.source_name }}",
+            "directory_category": "={{ $json.directory_category }}",
+            "source_url": "={{ $json.source_url }}",
+            "company_or_product_name": "={{ $json.company_or_product_name }}",
+            "entity_type": "={{ $json.entity_type }}",
+            "business_category": "={{ $json.business_category }}",
+            "emails": "={{ $json.emails }}",
+            "phone_numbers": "={{ $json.phone_numbers }}",
+            "websites": "={{ $json.websites }}",
+            "instagram": "={{ $json.instagram }}",
+            "x_accounts": "={{ $json.x_accounts }}",
+            "linkedin": "={{ $json.linkedin }}",
+            "email_count": "={{ $json.email_count }}",
+            "phone_count": "={{ $json.phone_count }}",
+            "website_count": "={{ $json.website_count }}",
+            "instagram_count": "={{ $json.instagram_count }}",
+            "x_count": "={{ $json.x_count }}",
+            "linkedin_count": "={{ $json.linkedin_count }}",
+            "record_key": "={{ $json.record_key }}"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Crawl4AI Business Contacts",
+          "mode": "id",
+          "value": "1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E"
+        },
+        "operation": "appendOrUpdate",
+        "options": {},
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "business_contacts",
+          "mode": "name",
+          "value": "business_contacts"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "88ca6a4f-a0f1-49c0-b580-4e49d0626d49",
+      "name": "Upsert Contact",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2180,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "run_id",
+              "id": "run_id",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "run_started_at",
+              "id": "run_started_at",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_name",
+              "id": "source_name",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_url",
+              "id": "source_url",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "status",
+              "id": "status",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "contacts_found",
+              "id": "contacts_found",
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "error",
+              "id": "error",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "workflow_execution_id",
+              "id": "workflow_execution_id",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "contacts_found": "={{ $json.contact_count }}",
+            "error": "={{ $json.error }}",
+            "run_id": "={{ $json.run_id }}",
+            "run_started_at": "={{ $json.run_started_at }}",
+            "source_name": "={{ $json.source_name }}",
+            "source_url": "={{ $json.source_url }}",
+            "status": "={{ $json.status }}",
+            "workflow_execution_id": "={{ $execution.id }}"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "Crawl4AI Business Contacts",
+          "mode": "id",
+          "value": "1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E"
+        },
+        "operation": "append",
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "run_log",
+          "mode": "name",
+          "value": "run_log"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "a295774b-e848-4aea-b16a-5c29b81ec3cc",
+      "name": "Append Run Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1952,
+        416
+      ]
+    }
+  ],
+  "settings": {
+    "availableInMCP": true,
+    "binaryMode": "separate",
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
