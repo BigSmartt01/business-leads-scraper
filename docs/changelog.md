@@ -183,5 +183,10 @@ again before ELAN is re-crawled with extractor v2 names.
 - `outreach_queue` holds 48 drafts. Scoring execution 271 was queued behind
   crawl 268 and left to finish; cap is 60 so a morning re-run fills the queue
   from the wider contact pool.
-- Crawl throughput on LCCI pages past 13 fell to roughly 4 minutes per page.
-  Recorded as an open issue; not caused by the extractor.
+- Execution 268 (full batch over 31 sources) failed at `Append Run Log`:
+  `Quota exceeded for quota metric 'Read requests', limit 60 per minute per
+  user` on sheets.googleapis.com. Cause is structural, not a slow crawler:
+  `appendOrUpdate` reads per row, and scoring was reading the whole sheet in
+  parallel. Pages 14 to 26 never landed. Fix is batched writes, tracked as
+  the top open task.
+- Scoring filled the queue to the 60 cap after the crawl stopped.

@@ -6,7 +6,7 @@ Everything below was done overnight. Nothing is activated, nothing sends. The li
 
 48 review-ready cold emails in the `outreach_queue` tab of `Crawl4AI Business Contacts`, each with company, email, phone, fit score and a written draft. Open the tab, read a few, set `outreach_status` to `approved` or `rejected` in the row itself.
 
-I seeded LCCI pages 14 to 30 to go past 48, but that crawl was still running when I stopped working, and pages past 13 came back at roughly 4 minutes each instead of 9 seconds. A scoring run was queued behind it. So in the morning: check whether execution 268 finished, then run `Smart Automations Lead Scoring and Drafts` once. The cap is now 60, so the queue will fill to 60 from the larger pool without any other change.
+The queue is at the 60 cap. I seeded LCCI pages 14 to 30 to push volume higher, but execution 268 failed partway with a Google Sheets quota error, so pages 14 to 26 never landed. Details in the rough edges below.
 
 ## Three decisions only you can make
 
@@ -38,7 +38,7 @@ Kill switch: set `config.kill_switch` to `stop_all`. Scoring then writes a singl
 - Two ELAN rows had address tails and were dropped from the queue. Re-crawl ELAN before the next scoring run and archive the pre-fix rows.
 - Only one directory carries the volume. If LCCI changes its markup, the batch falls to ELAN's 10.
 - `name_quality` is `clean` for almost everything, because the extractor now cleans names. Treat it as a filter, not a proof.
-- Crawl speed collapsed on LCCI pages past 13: about 4 minutes per page against 9 seconds for the first batch. Suspect Crawl4AI concurrency or a per-request timeout, not the parser. Investigate before seeding more pages.
+- **Sheets read quota is the real ceiling.** Execution 268 failed with `Quota exceeded for quota metric 'Read requests', limit 60 per minute per user`. Two causes at once: `appendOrUpdate` performs a read per row, so a 15-row page costs 15 reads, and my scoring run was reading the whole `business_contacts` sheet at the same time. Do not run scoring while a crawl is running. The fix worth building next: replace the per-row upsert with a batched write, or write new rows by append and dedupe in a Code node.
 
 ## What the repo records
 

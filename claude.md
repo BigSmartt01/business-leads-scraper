@@ -84,3 +84,14 @@ Where the next hour of work should go, in order:
 3. Wire `demo_library` into the draft renderer once the video lands. Drafts
    currently ask to send the demo without a link.
 4. Only then think about automated sending. Nothing in this phase sends.
+
+### Correction: quota, not crawl speed
+
+Execution 268 died with a Sheets read-quota error (60 reads per minute per
+user), not a slow crawler. `Upsert Contact` uses `appendOrUpdate`, which
+reads once per row, so each 15-row page costs 15 reads; running scoring at
+the same time added whole-sheet reads and pushed the project over the limit.
+Never run scoring and a crawl concurrently. The durable fix is replacing the
+per-row upsert with a batched write, which is now the top open task.
+
+Queue ended the session at the 60 cap.
