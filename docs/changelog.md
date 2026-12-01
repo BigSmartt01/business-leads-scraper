@@ -93,3 +93,54 @@ No activation, no schedule.
   renderer rules, compliance, and the pre-send checklist.
 - Both are design artefacts. Workflow remains 13 nodes, inactive, with no
   send node and no AI node.
+
+## 2026-12-01 — Extractor v2, source expansion, scoring and drafts
+
+Live workflow `NuDkkcjDEZjcYDW7` stays inactive. Two new manual-only
+workflows added. No schedule, no sending, no AI call anywhere in the chain.
+
+### Extractor v2 (`Extract Contacts`)
+
+- LCCI tables have five cells per row with the member id first and no
+  matching header cell, so the id was being stored as the business name.
+  Names now shift to the first non-id cell, which recovers 11 PLC,
+  1844 Solutions and the rest.
+- `trimAddressTail` cuts street tails, contact-person fragments and
+  digit-led address segments from names, which fixes the ELAN rows
+  (`Metropolitan Motors Limited 1, Joel Ogunnaike Street GRA, Ikeja` to
+  `Metropolitan Motors Limited`).
+- Field contract unchanged: same 20 contact columns, same single summary
+  row per source, same statuses. Verified on three LCCI pages before the
+  full batch.
+
+### Sources
+
+- Seeded LCCI pages 2 to 13 (12 rows, `sources!A12:F23`). LCCI paginates at
+  15 members per page and goes well past page 30, so this is a repeatable
+  way to raise volume without adding new directories that need a new parser.
+
+### Sheet structure
+
+- New tabs: `config` (22 key/value rows), `demo_library` (7 columns),
+  `outreach_queue` (17 columns).
+- `business_contacts` gained `lifecycle_status`, `name_quality`, `fit_score`,
+  `score_band`, `score_reasons`, `verify_status`, `enrich_status` in
+  `U1:AA1`. Existing 20 columns untouched and in order.
+- The MCP cell writer rejects every write call, so Sheet writes go through
+  n8n HTTP nodes using the existing Google Sheets OAuth credential.
+
+### New workflows
+
+- `Smart Automations Sheet Setup` (`I7m34OLoZ9fSSnTY`), 6 nodes, manual,
+  inactive after use. Seeds sources, writes config and the new headers.
+- `Smart Automations Lead Scoring and Drafts` (`pOZL8OwnGnNZSlWl`), 7 nodes,
+  manual, inactive. Deterministic fit scoring into `business_contacts` and
+  plain-text draft generation into `outreach_queue`. Kill switch honoured
+  from `config.kill_switch`.
+
+### Docs
+
+- `docs/phase2_architecture.md`, `docs/email_outreach_templates.md`.
+- Drive: `04_Video_and_Audio/Automation Demos/` created for demo video
+  files, named `<project-slug>_<yyyymmdd>_<n>s.mp4`, indexed by the
+  `demo_library` tab.

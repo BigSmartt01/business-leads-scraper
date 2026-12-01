@@ -2,113 +2,117 @@
 
 Status: draft, nothing sends. No send node exists in any workflow. This file defines the copy and the merge contract for Stage 5 (`W4 Outreach`) in [phase2_architecture.md](phase2_architecture.md).
 
-Every template here is plain text. Approval happens in the `outreach_queue` tab, not in n8n. In Phase 2a the operator copies an approved draft and sends it by hand.
+Every template is plain text. Approval happens in the `outreach_queue` tab, not in n8n. In Phase 2a the operator copies an approved draft and sends it by hand.
 
-## 1. Rules the copy must obey
+## 1. The offer, in one line
 
-1. Plain text only. No HTML body, no tracking pixel, no images, no attachments, no shortened links.
+Fixed copy, not per-lead invention:
+
+> I build practical automation workflows that connect the tools a business already uses, so routine steps like lead routing, follow-ups, and record keeping happen in the background while the team stays on customers and closing work.
+
+Supporting line for the body, when a second sentence is needed:
+
+> The bottleneck is rarely demand. It is what happens after an enquiry arrives.
+
+Never claim revenue, hours saved, or client results until the sender facts block holds a confirmed number.
+
+## 2. Rules the copy must obey
+
+1. Plain text only. No HTML body, no tracking pixel, no images, no attachments, no shortened links on first touch.
 2. First touch is 70 to 110 words. Follow-up is 30 to 50 words.
-3. One ask per email. Never two.
-4. No invented familiarity ("I loved your recent post"), no invented facts. Every specific claim must trace to a column in the Sheet.
-5. No claim about results, revenue, or client names unless it is in the sender facts block and the operator has confirmed it.
-6. No urgency, no scarcity, no "just following up" twice, no guilt framing.
-7. No em dashes. No exclamation marks. No emoji.
-8. Sender identity in the body: real first name, real company, one line on what you do.
-9. Every email carries a one line opt out and a postal address in the signature. An opt out request gets logged as `unsubscribed` and is terminal.
-10. British-neutral spelling, ₦ only where a figure is confirmed.
+3. One ask per email. Never two. The default ask is the demo video, not a meeting.
+4. No invented familiarity, no invented facts. Every specific claim traces to a column in the Sheet.
+5. No urgency, no scarcity, no "just following up" twice, no guilt framing.
+6. No em dashes. No exclamation marks. No emoji. No emoji-decorated company names leaking from a directory.
+7. Sender identity in the body: real first name, real company, one line on what you do.
+8. Every email carries a one line opt out and a postal address. An opt out gets logged as `unsubscribed` and is terminal.
+9. British-neutral spelling.
+10. Greeting: use a first name only when a named decision maker is known. Directory emails rarely carry names, so the default is a bare "Hi," and the sentence starts on the company. Never "Hi there" plus a company name.
 
-## 2. Merge contract
+## 3. Merge contract
 
-Rendered by a Code node from a single `outreach_queue` row joined to `business_contacts` on `record_key`. Any field that is empty is dropped with its surrounding clause, not rendered as a blank.
+Rendered by a Code node from one `outreach_queue` row joined to `business_contacts` on `record_key`, plus the `config` tab and `demo_library`. A token whose source is empty is dropped with its clause or line, never rendered blank.
 
-| Token | Source column | Fallback if empty |
+| Token | Source | Fallback if empty |
 |---|---|---|
-| `{{company}}` | `company_or_product_name` | do not send, flag `name_quality` |
+| `{{company}}` | `company_or_product_name` | do not send, flag name quality |
+| `{{first_name_or_team}}` | `decision_maker_name` | render as `,` alone, so the line reads "Hi," |
 | `{{category}}` | `business_category` | fall back to `directory_category` |
+| `{{category_group}}` | derived from `business_category` | `business` |
 | `{{directory}}` | `source_name` | drop the sentence |
-| `{{observation}}` | `score_reasons` or enriched public fact, operator-written | drop the sentence |
+| `{{observation}}` | operator-written from `score_reasons` or an enriched public fact | drop the sentence |
+| `{{offer_line}}` | config | required |
+| `{{ask}}` | config | default "Want me to send the 90 second demo?" |
+| `{{demo_url}}` | `demo_library` joined on `demo_key` | drop the line, ask becomes "Want me to send the demo?" |
 | `{{sender_first_name}}` | config | required |
 | `{{sender_role}}` | config | required |
 | `{{company_name}}` | config | required |
-| `{{offer_line}}` | config | required, one sentence, approved copy |
-| `{{proof_line}}` | config | drop cleanly if empty |
-| `{{ask}}` | config | default "Would a 15 minute call be useful?" |
-| `{{booking_url}}` | config | drop, keep the reply ask only |
 | `{{postal_address}}` | config | required, legal |
 | `{{unsubscribe_line}}` | config | required, legal |
 
-`sender_facts` lives in the `config` tab as key/value rows so copy changes need no workflow edit. `template_version` on each row records which version rendered it.
+`sender_facts` and `default_demo_key` live in the `config` tab as key/value rows, so copy and demo swaps need no workflow edit. `template_version` on each row records which version rendered it.
 
-## 3. Template A: first touch
+## 4. Template A: first touch
 
-Used for `score_band` A and B, `verify_status` ok, `name_quality` clean.
+For `score_band` A and B, `verify_status` ok, name quality clean.
 
 ```
 Subject: {{subject_line}}
 
-Hi {{first_name_or_team}},
+Hi{{first_name_or_team}},
 
 {{observation}}
 
-{{offer_line}}
+With most {{category_group}} teams I speak to, the bottleneck is not demand. It is what happens after an enquiry arrives: it sits in WhatsApp or a form, gets copied into a sheet by hand, and someone chases the update.
 
-{{proof_line}}
+{{offer_line}}
 
 {{ask}}
 
 {{sender_first_name}}
 {{sender_role}}, {{company_name}}
-{{booking_url}}
+{{demo_url}}
 {{postal_address}}
 {{unsubscribe_line}}
 ```
 
-Worked example, filled, to show the target register:
+Filled example, showing the target register:
 
 ```
-Subject: admin load at {{company}}
+Subject: enquiry follow-up at {{company}}
 
-Hi {{first_name_or_team}},
+Hi,
 
-I saw {{company}} listed under {{category}} in {{directory}}, and had a look at your contact page.
+I saw {{company}} listed under {{category}} in {{directory}}, and your contact page mentions quotes and delivery updates.
 
-I build small automations that take repetitive admin off a team's hands: enquiry triage, quote follow-up, and keeping records in one sheet instead of three.
+With most trade and logistics teams I speak to, the bottleneck is not demand. It is what happens after an enquiry arrives: it sits in WhatsApp or a form, gets copied into a sheet by hand, and someone chases the update.
 
-Would a 15 minute call be useful? If not, no follow-up from me.
+I build practical automation workflows that connect the tools a business already uses, so those steps run in the background.
+
+Want me to send the 90 second demo?
 
 Ayodele
 Founder, Smart Automations
+{demo link}
 Lagos, Nigeria
 Reply "stop" and I will not contact you again.
 ```
 
-Notes on the two lines that carry the email:
+The two lines that carry the email:
 
-- `{{observation}}` is the only line that proves a human looked. It must name something real: the directory and category, a service line, or a public fact from enrichment. One sentence. Never flattering, never generic. Good: "I saw you listed under freight forwarding in ELAN, and your site mentions clearing and forwarding for importers." Bad: "I came across your impressive company."
-- `{{offer_line}}` is fixed, approved copy. One sentence, concrete noun, no adjectives. "I build small automations that take repetitive admin off a team's hands" beats "I help businesses unlock efficiency with AI."
-
-## 4. Template A variants: category line
-
-One template, one swap. The generator picks the `observation` frame from `business_category`, then the operator edits the specifics during review. Three frames cover the current lead pool.
-
-| Category group | Observation frame |
-|---|---|
-| Professional services (legal, accounting, consulting, real estate) | "Most {{category}} firms your size lose hours a week to enquiry triage and document chasing. I noticed {{company}} handles {{service_line}}." |
-| Trade, logistics, manufacturing, FMCG | "{{company}} shows up under {{category}} in {{directory}}, which usually means quotes, orders, and delivery updates all run through one person's phone." |
-| Education, training, associations, membership bodies | "{{company}} lists {{programme_or_membership}}, and membership or enrolment admin tends to be where the week disappears." |
-
-Everything else gets Template A with a hand written `observation`. No frame, no guess.
+- `{{observation}}` is the only line that proves a person looked. One sentence, naming something real: the directory, the category, a service line. Never flattering, never generic. Good: "I saw you listed under freight forwarding in ELAN, and your site mentions clearing and forwarding for importers." Bad: "I came across your impressive company."
+- `{{offer_line}}` stays fixed. A concrete noun beats an adjective every time.
 
 ## 5. Template B: follow-up, one only
 
-Sent 4 to 7 days after first touch, only if `outreach_status` is still `sent` and not `replied`. Never a second follow-up.
+Sent 4 to 7 days after first touch, only while `outreach_status` is `sent` and not `replied`. Never a second follow-up.
 
 ```
 Subject: Re: {{original_subject}}
 
-Hi {{first_name_or_team}},
+Hi{{first_name_or_team}},
 
-Short bump on the note above about {{pain_phrase}} at {{company}}.
+Short bump on the note above about {{pain_phrase}} at {{company}}. One worked example of the fix: {{one_line_example}}
 
 If it is not a priority this quarter, say so and I will close the file.
 
@@ -116,31 +120,38 @@ If it is not a priority this quarter, say so and I will close the file.
 {{unsubscribe_line}}
 ```
 
-`{{pain_phrase}}` is a 3 to 6 word noun phrase reused from the first touch. Reusing the thread keeps it honest and avoids a new email that reads like a campaign.
+`{{pain_phrase}}` is a 3 to 6 word noun phrase reused from the first touch. `{{one_line_example}}` is one concrete automated step, for example "new enquiries land in one tracker and get an instant reply with next steps". Never a claim about results.
 
 ## 6. Subject lines
 
-Rules: lowercase or sentence case, 2 to 6 words, no colon-plus-hook pattern, no company name alone, no question mark, no "quick question".
+Rules: sentence case, 2 to 6 words, no colon-plus-hook, no company name alone, no question mark, no "quick question", no "cut manual follow-ups" style benefit-stacking.
 
 | Use | Line |
 |---|---|
-| Default | `admin load at {{company}}` |
+| Default | `enquiry follow-up at {{company}}` |
 | Trade and logistics | `quotes and delivery updates at {{company}}` |
 | Professional services | `enquiry triage at {{company}}` |
 | Membership bodies | `membership admin at {{company}}` |
-| Plain, no claim | `{{company}} and one process` |
+| Plain, no claim | `one process at {{company}}` |
 
 Pick the subject before the body. If the subject cannot be made specific, the lead is not ready to send.
 
 ## 7. Reply handling copy
 
-Replies are handled by a human in Phase 2a. These are the short answers to keep response time low.
+Handled by a human in Phase 2a. Keep the response time low.
+
+**Wants the demo**
+
+```
+Here it is: {{demo_url}}
+
+It runs about 90 seconds and shows one enquiry going from form to tracker to reply with no manual step. If it is useful, I can sketch the same flow for {{company}} on a 15 minute call.
+```
 
 **Positive or interested**
 
 ```
-Thanks {{first_name}}. I can do {{two_time_slots}} or tell me what suits.
-Nothing needed before the call, I will keep it to 15 minutes and come with one concrete idea for {{company}}.
+Thanks {{first_name}}. I can do {{two_time_slots}} or tell me what suits. Nothing needed before the call, I will keep it to 15 minutes and come with one concrete idea for {{company}}.
 ```
 
 **Not now**
@@ -155,44 +166,79 @@ Understood. I will close the file and not chase. If {{trigger}} becomes a priori
 Fair enough. I will not contact you again. All the best with {{company}}.
 ```
 
-Then set `outreach_status=unsubscribed` where the reply asks for no contact, otherwise `rejected` with the reason in `notes`.
+Then set `outreach_status=unsubscribed` when the reply asks for no contact, otherwise `rejected` with the reason in `notes`.
 
-## 8. Renderer behaviour
+## 8. Demo video library
+
+One video, one place, one merge token. The instinct to keep project demos in a single folder is right; the folder just needs a naming contract and an index the workflow can read.
+
+Structure in Drive, inside `04_Video_and_Audio/Automation Demos/`:
+
+```
+Automation Demos/
+  lead-scraper_20261202_90s.mp4
+  autocloser_20261202_90s.mp4
+  <project-slug>_<yyyymmdd>_<duration>s.mp4
+```
+
+Rules:
+
+1. File name is `<project-slug>_<yyyymmdd>_<n>s.mp4`. Lowercase, hyphens, no spaces. Sorted by name, the folder stays readable.
+2. One video per use case, 60 to 120 seconds, no audio dependency. Assume sound off: the demo must read from the screen alone.
+3. First three seconds state the problem in text. Nobody watches past ten seconds without a reason.
+4. Share as anyone-with-link viewer, never editor. Verify in a logged out browser before it goes in an email.
+5. Archive originals outside the folder. The folder holds send-ready files only.
+
+The `demo_library` tab in the Sheet is the index the workflow reads:
+
+| Column | Purpose |
+|---|---|
+| `demo_key` | Stable token, matches `config.default_demo_key` or a category override |
+| `project_name` | Human label |
+| `file_name` | Exact Drive file name |
+| `drive_url` | Anyone-with-link URL used in email |
+| `duration_s` | Seconds, checked against the naming |
+| `status` | `live`, `draft`, `retired` |
+| `added_at` | Date |
+
+Where Drive stops being enough: a Drive link is a weak first impression and gives no signal on opens or watch time. Once there are more than one or two demos, move playback to a page on the business domain, one section per use case, and keep Drive as the archive. The template only ever reads `drive_url`, so that swap is a data change, not a copy change.
+
+## 9. Renderer behaviour
 
 Code node, no model call, deterministic:
 
-1. Read one row from `outreach_queue` where `outreach_status=draft_ready` is being written or `approved` is being rendered for manual send.
-2. Join `business_contacts` on `record_key`.
-3. Drop every token whose source is empty, plus the sentence or line it sits in. Never leave "I saw in , and had a look".
-4. Normalise whitespace, collapse blank lines to one, strip trailing spaces.
-5. Hard stops: empty `{{company}}`, empty `best_email`, `name_quality` of `member_id` or `weak`, `verify_status` not ok, `outreach_status` in `replied` or `unsubscribed`. Any hit writes `notes` and skips the row.
-6. Write `draft_subject`, `draft_body`, `template_version`, `outreach_status=draft_ready`.
-7. Optional LLM pass, only if it is enabled later: it may rewrite `observation` for specificity. It may not change the offer line, the ask, the signature, or the opt out. Any output that fails a length and banned-phrase check gets discarded and the deterministic draft stands.
+1. Read one row from `outreach_queue`, join `business_contacts` on `record_key`, join `demo_library` on `demo_key`, read `config`.
+2. Drop every token whose source is empty, plus the sentence or line it sits in. Never leave "I saw in , and had a look".
+3. Normalise whitespace, collapse blank lines to one, strip trailing spaces.
+4. Hard stops: empty `company`, empty `best_email`, name quality `member_id` or `weak`, `verify_status` not ok, `outreach_status` in `replied` or `unsubscribed`. Any hit writes `notes` and skips the row.
+5. Write `draft_subject`, `draft_body`, `template_version`, `outreach_status=draft_ready`.
+6. Optional LLM pass, only if enabled later: it may sharpen `observation` for specificity. It may not touch the offer line, the ask, the signature, or the opt out. Output failing a length or banned-phrase check is discarded and the deterministic draft stands.
 
-## 9. Compliance and safety
+## 10. Compliance and safety
 
-- Public business contacts only. No personal emails harvested from profiles, no purchased lists, no scraped private data. This is enforced upstream in W1 and W3, not by the template.
-- Nigerian NDPR applies to personal data. Business contact details of a named role at a company are still personal data. Keep the lawful basis documented as legitimate interest for B2B contact, honour every opt out in the same working day, and delete on request.
-- One opt out line in every email, plain, no link. A reply saying stop is enough. `unsubscribed` is terminal and no workflow may send to that row again.
-- No claim, price, or client reference in templates until the sender facts block is confirmed by Ayodele. Unconfirmed numbers are a liability, not persuasion.
-- Sending mailbox must have SPF, DKIM, and DMARC passing before the first send, on a separate sending domain per the architecture, with volume warmed over 2 to 4 weeks.
+- Public business contacts only. No personal emails harvested from profiles, no purchased lists, no scraped private data. Enforced upstream in W1 and W3.
+- Nigerian NDPR applies. Business contact details of a named role are still personal data. Document legitimate interest for B2B contact, honour every opt out the same working day, delete on request.
+- One opt out line in every email, plain text, no link. A reply saying stop is enough. `unsubscribed` is terminal.
+- No price, no client name, no metric until confirmed in the sender facts block.
+- Sending mailbox must pass SPF, DKIM, and DMARC before the first send, on a separate sending domain per the architecture, warmed over 2 to 4 weeks.
 
-## 10. Before the first send: checklist
+## 11. Before the first send: checklist
 
-- [ ] `sender_facts` filled in `config` and reviewed by Ayodele: name, role, company, offer line, proof line, ask, booking URL, postal address, opt out line.
+- [ ] `sender_facts` filled in `config` and reviewed: name, role, company, offer line, ask, postal address, opt out line.
+- [ ] `default_demo_key` set and the demo row live in `demo_library` with a working anyone-with-link URL.
+- [ ] Demo link opens in a logged out browser.
 - [ ] Sending domain registered, SPF, DKIM, DMARC passing.
-- [ ] Warmup started, daily cap set in `config` (`w4_daily_send_cap`).
-- [ ] `outreach_queue` tab created with the column set from the architecture doc.
-- [ ] 20 drafts generated and read by hand, zero placeholder leakage, zero generic observations.
+- [ ] Warmup started, `w4_daily_send_cap` set.
+- [ ] `outreach_queue` and `demo_library` tabs created.
+- [ ] 20 drafts read by hand: no placeholder leakage, no generic observations.
 - [ ] Opt out and unsubscribed paths tested on a throwaway row.
-- [ ] Kill switch (`kill_switch=stop_all`) verified to stop draft generation.
-- [ ] `w4_send_enabled` still `false`. Automation of send is Phase 2b and needs its own approval.
+- [ ] `kill_switch` verified to stop draft generation.
+- [ ] `w4_send_enabled` still `false`. Automating send is Phase 2b and needs its own approval.
 
-## 11. Open items for Ayodele
+## 12. Open items for Ayodele
 
-1. Offer line: one sentence, what Smart Automations sells, in your words. Needed before Template A is final.
-2. Proof line: one verifiable fact or client outcome, or say none and the line is dropped.
-3. Booking URL, or reply only.
-4. From name and reply-to mailbox on the sending domain.
-5. Postal address and legal entity name for the signature.
-6. Whether any price belongs in outreach at all. Default: no price on first touch.
+1. Proof line: one verifiable fact or client outcome, or none and it is dropped. Default: none on first touch.
+2. Reply-to mailbox on the sending domain.
+3. Postal address and legal entity for the signature.
+4. Whether any price appears in outreach. Default: no price on first touch.
+5. Demo `demo_key` and category overrides, if more than one demo is planned.
