@@ -49,15 +49,17 @@ on it, which is what kept execution 239 from duplicating the 15 LCCI rows.
 
 ### Source registry state (2026-12-01)
 
-Active: LCCI (`table`), ELAN (`numbered`). Inactive with reasons in `notes`:
-ConnectNigeria, BusinessList Nigeria (Cloudflare), NGContacts,
-9jaDirectory (low-quality cards), Nigeria Yellow Pages (403), Lagos
-Innovates, StartupMapHub, TechNaija.
+Active: LCCI (`table`, 13 rows: the index plus pages 2 to 13), ELAN
+(`numbered`). Inactive with reasons in `notes`: ConnectNigeria, BusinessList
+Nigeria (Cloudflare), NGContacts, 9jaDirectory (low-quality cards), Nigeria
+Yellow Pages (403), Lagos Innovates, StartupMapHub, TechNaija.
 
 ### Known gaps
 
-- LCCI leaves the business-name cell empty for some members, so 8 rows carry
-  a member ID (`LCCI/2019/00002`) as the name.
+- The member-id name problem is fixed in extractor v2. The 15 pre-fix LCCI
+  rows from the first run still sit in `business_contacts` with member-id
+  names; they score as `archived_duplicate` and never reach the queue.
+- Pre-fix ELAN rows keep address tails until ELAN is re-crawled.
 - `record_key` is name plus first contact, so an email change creates a new
   row.
 - `appendOrUpdate` does one lookup per row; fine now, slow at thousands.
