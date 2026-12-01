@@ -11,3 +11,4 @@ Thumbs.db
 execution-data/
 customer-data/
 secrets/
+.claude/worktrees/
