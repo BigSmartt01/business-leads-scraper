@@ -85,3 +85,32 @@ The sync runs after approval, never before. There is no path from a scraped row 
 1. Does your Twenty version expose `createCompany` or only `createOneCompany`? The mutation name moved between versions.
 2. Custom fields for `fit_score` and `source_name`: create them, or drop both and keep the score in the note?
 3. Who is the owner of record for imported leads? Twenty needs a `ownerId` if you want the leads assigned rather than unassigned.
+
+## Verified against the live instance, 2026-12-02
+
+The base URL is `https://crm.62.171.144.94.sslip.io`. GraphQL lives at
+`POST /graphql`. Header auth already works through the n8n credential
+`Twenty CRM API` (`zMCNlLildQRM8QYc`), type `httpHeaderAuth`.
+
+Reading people is one query, no mutations needed:
+
+```
+query { people(first: 60) { totalCount edges { node {
+  id name { firstName lastName } jobTitle
+  emails { primaryEmail } company { id name }
+} } } }
+```
+
+Two schema notes that cost time if missed. The flat `name` field comes back
+null, so read `name.firstName` and `name.lastName`. `emails` and `phones` are
+objects with a `primary` member, not plain strings.
+
+The instance currently holds only the default sample workspace. Five people,
+five companies, all created in a single batch on 2026-12-01. Nothing there is
+a real lead, and those five addresses belong to real people at Notion,
+Anthropic, Airbnb, Figma and Stripe. The outbound renderer blocks those
+domains.
+
+That reframes question 3 above: until real rows are pushed in, there is nobody
+to own. The open questions about mutation names are untested because nothing
+in the current build writes to Twenty.

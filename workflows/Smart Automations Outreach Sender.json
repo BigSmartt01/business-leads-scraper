@@ -1,0 +1,243 @@
+{
+  "name": "Smart Automations Outreach Sender",
+  "active": false,
+  "description": "Reads config from the Sheet and People from Twenty, renders the outreach email per lead, and sends only when w4_send_enabled is true. Sample workspace domains are hard-blocked. Never publish without Ayodele approving.",
+  "nodes": [
+    {
+      "name": "Start Sender",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Sender Test Hook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "outreach-sender-test",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": ""
+    },
+    {
+      "name": "Read Config",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        240,
+        0
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "method": "GET",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/1WZfd5l8_9zkNHS-MSE7RBPxbUsLciR0GJZ6FRz7JK8E/values/config!A1:C200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "name": "Read Twenty People",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        480,
+        0
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "method": "POST",
+        "url": "https://crm.62.171.144.94.sslip.io/graphql",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"query\":\"query { people(first: 60) { totalCount edges { node { id name { firstName lastName } jobTitle emails { primaryEmail } company { id name } } } } }\"}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Twenty CRM API"
+        }
+      }
+    },
+    {
+      "name": "Render Outreach Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function esc(s) {\n  return String(s == null ? '' : s)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n}\n\nfunction sentenceCase(s) {\n  var t = String(s || '').trim();\n  if (!t) return t;\n  return t.charAt(0).toUpperCase() + t.slice(1);\n}\n\nfunction oneLine(s) {\n  return String(s == null ? '' : s).replace(/\\s+/g, ' ').trim();\n}\n\nfunction renderLead(lead, cfg, TEMPLATE) {\n  cfg = cfg || {};\n  var company = oneLine(lead.company);\n  var email = oneLine(lead.email);\n  var firstName = oneLine(lead.firstName);\n\n  if (!company) return { skip: 'no company name' };\n  if (!email || email.indexOf('@') < 0) return { skip: 'no usable email' };\n\n  var senderName = oneLine(cfg.senderFirstName) || 'Ayodele';\n  var senderRole = oneLine(cfg.senderRole) || 'Founder';\n  var senderCompany = oneLine(cfg.companyName) || 'Smart Automations';\n  var offerLine = oneLine(cfg.offerLine);\n  var painLine = oneLine(cfg.painLine);\n  var ask = oneLine(cfg.ask);\n  var postal = oneLine(cfg.postalAddress);\n  var unsub = oneLine(cfg.unsubscribeLine);\n  var demoUrl = oneLine(cfg.demoUrl);\n  var observation = oneLine(lead.observation);\n\n  var subject = oneLine(cfg.subjectLine) || ('Enquiry follow-up at ' + company);\n\n  var greeting = firstName ? ('Hi ' + esc(firstName) + ',') : 'Hi,';\n\n  var observationBlock = observation\n    ? ('              <p style=\"margin:0 0 18px 0;\">' + esc(observation) + '</p>\\n')\n    : '';\n\n  var ctaBlock;\n  if (demoUrl) {\n    ctaBlock = [\n      '          <tr>',\n      '            <td class=\"pad\" style=\"padding:28px 40px 0 40px;\">',\n      '              <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" class=\"btn-cell\">',\n      '                <tr>',\n      '                  <td bgcolor=\"#15524A\" style=\"background-color:#15524A; border-radius:6px;\">',\n      '                    <a class=\"btn\" href=\"' + esc(demoUrl) + '\" target=\"_blank\" style=\"display:inline-block; padding:13px 26px; font-family:-apple-system,\\'Segoe UI\\',Roboto,Helvetica,Arial,sans-serif; font-size:15px; line-height:20px; font-weight:600; color:#FFFFFF; text-decoration:none; border-radius:6px;\">Watch the 90 second demo</a>',\n      '                  </td>',\n      '                </tr>',\n      '              </table>',\n      '              <p style=\"margin:12px 0 0 0; font-family:-apple-system,\\'Segoe UI\\',Roboto,Helvetica,Arial,sans-serif; font-size:13px; line-height:20px; color:#8A939D;\">Sound off is fine. It reads from the screen.</p>',\n      '            </td>',\n      '          </tr>',\n      ''\n    ].join('\\n');\n  } else {\n    ctaBlock = [\n      '          <tr>',\n      '            <td class=\"pad\" style=\"padding:26px 40px 0 40px;\">',\n      '              <p style=\"margin:0; font-family:-apple-system,\\'Segoe UI\\',Roboto,Helvetica,Arial,sans-serif; font-size:15px; line-height:24px; color:#15524A; font-weight:600;\">Just reply to this email and I will send it over.</p>',\n      '            </td>',\n      '          </tr>',\n      ''\n    ].join('\\n');\n  }\n\n  var html = TEMPLATE\n    .replace(/\\{\\{SUBJECT\\}\\}/g, esc(subject))\n    .replace(/\\{\\{COMPANY_NAME\\}\\}/g, esc(senderCompany))\n    .replace(/\\{\\{SENDER_ROLE\\}\\}/g, esc(senderRole))\n    .replace(/\\{\\{HEADLINE\\}\\}/g, esc(sentenceCase(subject)))\n    .replace(/\\{\\{GREETING\\}\\}/g, greeting)\n    .replace(/\\{\\{OBSERVATION_BLOCK\\}\\}/g, observationBlock)\n    .replace(/\\{\\{PAIN_LINE\\}\\}/g, esc(painLine))\n    .replace(/\\{\\{OFFER_LINE\\}\\}/g, esc(offerLine))\n    .replace(/\\{\\{ASK\\}\\}/g, esc(ask))\n    .replace(/\\{\\{CTA_BLOCK\\}\\}/g, ctaBlock)\n    .replace(/\\{\\{SENDER_NAME\\}\\}/g, esc(senderName))\n    .replace(/\\{\\{POSTAL_ADDRESS\\}\\}/g, esc(postal))\n    .replace(/\\{\\{UNSUBSCRIBE_LINE\\}\\}/g, esc(unsub))\n    .replace(/\\{\\{PREHEADER\\}\\}/g, esc(sentenceCase(subject)));\n\n  html = html.replace(/\\n{3,}/g, '\\n\\n');\n\n  var textLines = [];\n  textLines.push(sentenceCase(subject));\n  textLines.push('');\n  textLines.push(greeting);\n  textLines.push('');\n  if (observation) { textLines.push(observation); textLines.push(''); }\n  if (painLine) { textLines.push(painLine); textLines.push(''); }\n  if (offerLine) { textLines.push(offerLine); textLines.push(''); }\n  if (ask) { textLines.push(ask); textLines.push(''); }\n  if (demoUrl) { textLines.push('Demo: ' + demoUrl); textLines.push(''); }\n  textLines.push(senderName);\n  textLines.push(senderRole + ', ' + senderCompany);\n  textLines.push('');\n  textLines.push(postal);\n  textLines.push(unsub);\n\n  var text = textLines.join('\\n').replace(/\\n{3,}/g, '\\n\\n');\n\n  return { subject: subject, html: html, text: text, skip: null };\n}\n\n\n\nconst TEMPLATE = [\n  `<!doctype html>`,\n  `<html lang=\"en\" dir=\"ltr\" xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">`,\n  `<head>`,\n  `  <meta charset=\"utf-8\">`,\n  `  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">`,\n  `  <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">`,\n  `  <meta name=\"format-detection\" content=\"telephone=no,address=no,email=no,date=no\">`,\n  `  <meta name=\"color-scheme\" content=\"light only\">`,\n  `  <meta name=\"supported-color-schemes\" content=\"light\">`,\n  `  <title>{{SUBJECT}}</title>`,\n  `  <!--[if mso]>`,\n  `  <noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>`,\n  `  <![endif]-->`,\n  `  <style>`,\n  `    /* Progressive enhancement only. Every rule below has an inline twin,`,\n  `       because Gmail strips most <style> blocks and Outlook ignores most of it. */`,\n  `    body { margin:0 !important; padding:0 !important; width:100% !important; }`,\n  `    table { border-collapse:collapse; }`,\n  `    img { border:0; line-height:100%; outline:none; text-decoration:none; }`,\n  `    a { text-decoration:none; }`,\n  `    .btn:hover { background-color:#1C6B60 !important; }`,\n  `    @media screen and (max-width:600px) {`,\n  `      .wrap { width:100% !important; }`,\n  `      .pad { padding-left:24px !important; padding-right:24px !important; }`,\n  `      .h1 { font-size:19px !important; line-height:27px !important; }`,\n  `      .btn-cell { width:100% !important; }`,\n  `      .btn { display:block !important; }`,\n  `    }`,\n  `  </style>`,\n  `</head>`,\n  `<body style=\"margin:0; padding:0; width:100%; background-color:#F2F0EB; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%;\">`,\n  ``,\n  `  <div style=\"display:none; font-size:1px; color:#F2F0EB; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden;\">{{PREHEADER}}</div>`,\n  ``,\n  `  <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#F2F0EB\" style=\"background-color:#F2F0EB;\">`,\n  `    <tr>`,\n  `      <td align=\"center\" style=\"padding:32px 12px;\">`,\n  ``,\n  `        <table role=\"presentation\" class=\"wrap\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#FFFFFF\" style=\"width:600px; max-width:600px; background-color:#FFFFFF; border:1px solid #E6E2D9; border-radius:10px;\">`,\n  ``,\n  `          <!-- Masthead -->`,\n  `          <tr>`,\n  `            <td class=\"pad\" style=\"padding:32px 40px 0 40px;\">`,\n  `              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">`,\n  `                <tr>`,\n  `                  <td align=\"left\" style=\"font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:15px; line-height:20px; font-weight:700; letter-spacing:0.2px; color:#1A2129;\">`,\n  `                    {{COMPANY_NAME}}`,\n  `                  </td>`,\n  `                </tr>`,\n  `              </table>`,\n  `              <table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">`,\n  `                <tr><td height=\"16\" style=\"height:16px; line-height:16px; font-size:0;\">&nbsp;</td></tr>`,\n  `                <tr><td width=\"44\" height=\"2\" bgcolor=\"#15524A\" style=\"width:44px; height:2px; line-height:2px; font-size:0; background-color:#15524A;\">&nbsp;</td></tr>`,\n  `              </table>`,\n  `            </td>`,\n  `          </tr>`,\n  ``,\n  `          <!-- Subject, repeated as the headline -->`,\n  `          <tr>`,\n  `            <td class=\"pad\" style=\"padding:28px 40px 0 40px;\">`,\n  `              <h1 class=\"h1\" style=\"margin:0; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:21px; line-height:30px; font-weight:600; letter-spacing:-0.1px; color:#1A2129;\">`,\n  `                {{HEADLINE}}`,\n  `              </h1>`,\n  `            </td>`,\n  `          </tr>`,\n  ``,\n  `          <!-- Body -->`,\n  `          <tr>`,\n  `            <td class=\"pad\" style=\"padding:22px 40px 0 40px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:16px; line-height:27px; color:#3F4854;\">`,\n  `              <p style=\"margin:0 0 18px 0;\">{{GREETING}}</p>`,\n  `{{OBSERVATION_BLOCK}}`,\n  `              <p style=\"margin:0 0 18px 0;\">{{PAIN_LINE}}</p>`,\n  `              <p style=\"margin:0 0 18px 0;\">{{OFFER_LINE}}</p>`,\n  `              <p style=\"margin:0;\">{{ASK}}</p>`,\n  `            </td>`,\n  `          </tr>`,\n  ``,\n  `{{CTA_BLOCK}}`,\n  ``,\n  `          <!-- Signature -->`,\n  `          <tr>`,\n  `            <td class=\"pad\" style=\"padding:32px 40px 0 40px;\">`,\n  `              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">`,\n  `                <tr><td height=\"1\" bgcolor=\"#E6E2D9\" style=\"height:1px; line-height:1px; font-size:0; background-color:#E6E2D9;\">&nbsp;</td></tr>`,\n  `              </table>`,\n  `            </td>`,\n  `          </tr>`,\n  `          <tr>`,\n  `            <td class=\"pad\" style=\"padding:20px 40px 0 40px; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;\">`,\n  `              <p style=\"margin:0; font-size:15px; line-height:22px; font-weight:600; color:#1A2129;\">{{SENDER_NAME}}</p>`,\n  `              <p style=\"margin:2px 0 0 0; font-size:14px; line-height:21px; color:#8A939D;\">{{SENDER_ROLE}}, {{COMPANY_NAME}}</p>`,\n  `            </td>`,\n  `          </tr>`,\n  ``,\n  `          <!-- Footer -->`,\n  `          <tr>`,\n  `            <td class=\"pad\" style=\"padding:28px 40px 32px 40px;\">`,\n  `              <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">`,\n  `                <tr><td height=\"1\" bgcolor=\"#E6E2D9\" style=\"height:1px; line-height:1px; font-size:0; background-color:#E6E2D9;\">&nbsp;</td></tr>`,\n  `              </table>`,\n  `              <p style=\"margin:16px 0 0 0; font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:12px; line-height:19px; color:#969EA7;\">`,\n  `                {{POSTAL_ADDRESS}}<br>`,\n  `                {{UNSUBSCRIBE_LINE}}`,\n  `              </p>`,\n  `            </td>`,\n  `          </tr>`,\n  ``,\n  `        </table>`,\n  ``,\n  `      </td>`,\n  `    </tr>`,\n  `  </table>`,\n  `</body>`,\n  `</html>`,\n  ``\n].join('\\n');\n\n// ---------------------------------------------------------------------------\n// Node body. Runs once for all items.\n// Deterministic: no model call, no network. Reads config + Twenty people.\n// ---------------------------------------------------------------------------\n\nconst DEMO_DOMAINS = ['notion.com', 'anthropic.com', 'airbnb.com', 'figma.com', 'stripe.com'];\n\nfunction cfgMap(rows) {\n  const out = {};\n  for (let i = 0; i < rows.length; i++) {\n    const r = rows[i] || [];\n    if (r && r[0]) out[String(r[0]).trim()] = String(r[1] === undefined ? '' : r[1]);\n  }\n  return out;\n}\n\nconst rawCfg = (($('Read Config').first().json || {}).values) || [];\nconst c = cfgMap(rawCfg);\n\nconst cfg = {\n  senderFirstName: c.sender_first_name,\n  senderRole: c.sender_role,\n  companyName: c.company_name,\n  offerLine: c.offer_line,\n  ask: c.ask,\n  painLine: c.pain_line,\n  postalAddress: c.postal_address,\n  unsubscribeLine: c.unsubscribe_line,\n  demoUrl: c.demo_url\n};\n\nconst sendEnabled = String(c.w4_send_enabled || 'false').trim().toLowerCase() === 'true';\nconst killSwitch = String(c.kill_switch || 'off').trim().toLowerCase() === 'stop_all';\nconst dailyCap = parseInt(String(c.w4_daily_send_cap || '15'), 10) || 15;\n\nconst edges = (((($('Read Twenty People').first().json || {}).data || {}).people || {}).edges) || [];\n\nconst out = [];\nfor (let i = 0; i < edges.length; i++) {\n  const n = (edges[i] || {}).node || {};\n  const nm = n.name || {};\n  const em = (n.emails || {}).primaryEmail || '';\n  const co = n.company || {};\n  const company = String(co.name || '').trim();\n  const firstName = String(nm.firstName || '').trim();\n  const email = String(em || '').trim();\n  const domain = email.indexOf('@') >= 0 ? email.split('@')[1].toLowerCase() : '';\n\n  if (!email) { out.push({ json: { status: 'skipped', reason: 'no email', company: company, personId: n.id } }); continue; }\n  if (!company) { out.push({ json: { status: 'skipped', reason: 'no company', email: email, personId: n.id } }); continue; }\n  if (DEMO_DOMAINS.indexOf(domain) >= 0) {\n    out.push({ json: { status: 'skipped', reason: 'twenty sample data, never send', email: email, company: company, personId: n.id } });\n    continue;\n  }\n  if (out.filter(function (o) { return o.json.status === 'ready'; }).length >= dailyCap) {\n    out.push({ json: { status: 'skipped', reason: 'daily cap reached', email: email, company: company, personId: n.id } });\n    continue;\n  }\n\n  const lead = { firstName: firstName, email: email, company: company, observation: String(c.default_observation || '') };\n  const r = renderLead(lead, cfg, TEMPLATE);\n  if (r.skip) { out.push({ json: { status: 'skipped', reason: r.skip, email: email, company: company, personId: n.id } }); continue; }\n\n  out.push({\n    json: {\n      status: 'ready',\n      send_allowed: sendEnabled && !killSwitch,\n      hold_reason: killSwitch ? 'kill_switch on' : (sendEnabled ? '' : 'w4_send_enabled is false'),\n      to: email,\n      subject: r.subject,\n      html: r.html,\n      text: r.text,\n      company: company,\n      firstName: firstName,\n      personId: n.id\n    }\n  });\n}\n\nif (out.length === 0) {\n  return [{ json: { status: 'skipped', reason: 'no people returned by Twenty' } }];\n}\nreturn out;\n"
+      }
+    },
+    {
+      "name": "Gate Send Enabled",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "send-allowed",
+              "leftValue": "={{ $json.send_allowed ? \"yes\" : \"no\" }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "yes"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "Send Via Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        -120
+      ],
+      "parameters": {
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "operation": "send",
+        "options": {
+          "appendAttribution": false
+        },
+        "resource": "message",
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}"
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "name": "Preview Only",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        120
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Start Sender": {
+      "main": [
+        [
+          {
+            "node": "Read Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sender Test Hook": {
+      "main": [
+        [
+          {
+            "node": "Read Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config": {
+      "main": [
+        [
+          {
+            "node": "Read Twenty People",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Twenty People": {
+      "main": [
+        [
+          {
+            "node": "Render Outreach Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Outreach Email": {
+      "main": [
+        [
+          {
+            "node": "Gate Send Enabled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gate Send Enabled": {
+      "main": [
+        [
+          {
+            "node": "Send Via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preview Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "pinData": {},
+  "nodeGroups": [],
+  "meta": {
+    "builderVariant": "mcp"
+  }
+}

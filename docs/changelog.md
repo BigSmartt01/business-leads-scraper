@@ -190,3 +190,49 @@ again before ELAN is re-crawled with extractor v2 names.
   parallel. Pages 14 to 26 never landed. Fix is batched writes, tracked as
   the top open task.
 - Scoring filled the queue to the 60 cap after the crawl stopped.
+
+## 2026-12-02, outreach email template and sender canvas
+
+### Design source
+
+- `templates/outreach_email.html` is the one design source. Warm paper
+  background, white card, single deep green accent, thin rules. No images, so
+  nothing to block and no attachment weight.
+- `templates/render.js` renders a lead into `{subject, html, text, skip}`. It
+  returns plain text as well as HTML, because the plain text part is what
+  avoids a spam score and what a reply-only mailbox still shows.
+- `templates/preview.js` renders three local previews. Screenshots at desktop
+  and 390px are in `docs/assets/`.
+
+### Sender canvas
+
+- New workflow `Smart Automations Outreach Sender` (`KaciGY89MJh6OJlX`), 8
+  nodes, inactive, never published.
+  `Start Sender` and `Sender Test Hook` feed `Read Config` (Sheet `config`
+  tab), then `Read Twenty People` (Twenty GraphQL), then
+  `Render Outreach Email`, then `Gate Send Enabled`. True goes to
+  `Send Via Gmail`, false goes to `Preview Only`.
+- `templates/build_node.js` generates the Code node from `render.js` plus the
+  HTML template, so the design is edited in one place. `templates/renderer_node.js`
+  is the generated artifact.
+- `scripts/make_sender_snapshot.js` writes `workflows/Smart Automations Outreach Sender.json`.
+
+### Run evidence
+
+- Execution 307, live read: config and 5 Twenty people returned, all 5 skipped
+  with reason `twenty sample data, never send`.
+- Execution 309, pinned input with one synthetic lead: status `ready`,
+  `send_allowed` false, `hold_reason` `w4_send_enabled is false`, full HTML and
+  text produced, routed to `Preview Only`. Gmail was never called.
+- Bug caught by 309: the ask line rendered empty because the code read
+  `config.task` while the sheet key is `ask`. Fixed in the generator, then
+  reposted. A second pinned run confirmed the question renders.
+
+### Twenty holds no real leads
+
+`totalCount` is 5, and they are the default sample workspace: Ivan Zhao,
+Dario Amodei, Brian Chesky, Dylan Field, Patrick Collison on notion.com,
+anthropic.com, airbnb.com, figma.com and stripe.com. Those are real strangers'
+work addresses. The renderer hard-blocks all five domains before rendering,
+so no template change can ever mail them. Real leads are in the Sheet, in
+`business_contacts` and `outreach_queue`.

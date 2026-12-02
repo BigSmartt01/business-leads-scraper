@@ -95,3 +95,37 @@ Never run scoring and a crawl concurrently. The durable fix is replacing the
 per-row upsert with a batched write, which is now the top open task.
 
 Queue ended the session at the 60 cap.
+
+## Session log, 2026-12-02
+
+### Outreach email template
+
+`templates/outreach_email.html` holds the design: warm paper page, white
+card at 600px, one deep green accent, hairline rules, no images. Restricted
+on purpose. It reads like a plain letter, not a campaign.
+
+`templates/render.js` is the renderer. `templates/build_node.js` combines the
+two into `templates/renderer_node.js`, which is the exact code installed in
+the n8n Code node. Edit the template or the renderer, run the build script,
+then post the generated file to the canvas. Do not hand-edit the Code node in
+the editor, it will silently drift.
+
+Preview with `node templates/preview.js`. Screenshots in `docs/assets/`.
+
+### Sender canvas
+
+`Smart Automations Outreach Sender` (`KaciGY89MJh6OJlX`), 8 nodes, inactive.
+Renders per lead and stops unless `w4_send_enabled` is true. Proved with
+executions 307 and 309.
+
+### The CRM does not hold leads yet
+
+Twenty is running the default sample workspace: 5 people, 5 companies, all
+demo rows on real corporate domains. The renderer blocks
+notion.com, anthropic.com, airbnb.com, figma.com and stripe.com outright. The
+real prospects are still in the Sheet, `business_contacts` and
+`outreach_queue`.
+
+So the honest next step is one of: point the sender at `outreach_queue`
+instead of Twenty, or import the approved queue rows into Twenty first and
+then send. Either way it is Ayodele's call, and neither happens without it.
